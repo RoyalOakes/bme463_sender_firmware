@@ -1,0 +1,4 @@
+build/
+ARCHIVE/
+examples/
+!.vscode/*

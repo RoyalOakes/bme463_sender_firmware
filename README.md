@@ -73,7 +73,7 @@ BME463_SENDER/
 
 ## Supported PhysioNet Databases
 
-Verified against the course's $\le 16$-bit single-segment WFDB databases (`mitdb`, `nstdb`, `ecgiddb`, `cudb`, `bidmc`, `slpdb/1.0.0`, `but-pdb/1.0.0`, `challenge/2011`, `challenge/2013`, `challenge/2015/training`, `challenge/2017/training`). Place each database in its own subfolder on a `FAT32` or `exFAT` microSD card (e.g., `0:/mitbih/`, `0:/but-pdb/`), including its `ANNOTATORS` file when annotations are present.
+Verified against the course's $\le 16$-bit single-segment WFDB databases (`mitdb`, `nstdb`, `ecgiddb`, `cudb`, `bidmc`, `slpdb/1.0.0`, `but-pdb/1.0.0`, `challenge/2011`, `challenge/2013`, `challenge/2015/training`, `challenge/2017/training`). Place each database in its own subfolder on a `FAT32` or `exFAT` microSD card (e.g., `0:/mitbih/`, `0:/but-pdb/`), including its `ANNOTATORS` file when annotations are present. During PhysioNet playback, `ANN_BIT_LOOP_START` (`Bit 31`, `0x80000000`) is broadcast on all 4 channels (`[A]..[D]`) on the first sample of Pass 1 and every loop wrap-around so the RECEIVER Pico can bracket exact single-pass captures.
 
 ---
 

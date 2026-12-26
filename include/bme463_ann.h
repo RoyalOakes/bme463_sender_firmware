@@ -16,12 +16,12 @@
 // BITMASK PARTITIONS
 ////////////////////////////////////////////////////////////////////////////////
 
-/* Lower 16 bits: single-sample impulse events (OR-accumulated on downsample,
- * single-tick edge on upsample). */
-#define ANN_IMPULSE_MASK       0x0000FFFFUL
+/* Single-sample impulse bits (Bits 0..15 + Bit 31 loop-start marker):
+ * OR-accumulated on downsampling, single-tick edge on upsampling. */
+#define ANN_IMPULSE_MASK       0x8000FFFFUL
 
-/* Upper 16 bits: sustained interval/regime states (held across episode). */
-#define ANN_STATE_MASK         0xFFFF0000UL
+/* Sustained interval/regime state bits (Bits 16..30): held across episode. */
+#define ANN_STATE_MASK         0x7FFF0000UL
 
 ////////////////////////////////////////////////////////////////////////////////
 // IMPULSE BITS (BITS 0..15)
@@ -43,6 +43,7 @@
 #define ANN_BIT_FLWAV          (1UL << 13U) /* '!' (31) Ventric. flutter wav */
 #define ANN_BIT_ARTIFACT       (1UL << 14U) /* '~','|','x' (14,16,37)        */
 #define ANN_BIT_BREATH         (1UL << 15U) /* '"' (22) in .breath (bidmc)   */
+#define ANN_BIT_LOOP_START     (1UL << 31U) /* First sample of record loop   */
 
 ////////////////////////////////////////////////////////////////////////////////
 // SUSTAINED STATE BITS (BITS 16..31)

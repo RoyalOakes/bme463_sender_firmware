@@ -2183,6 +2183,13 @@ u8 wfdb_bg_next_frame(const wfdb_rec_info_t *info,
 
     wfdb_bg_step_annotators(wfdb_bg_cur_samp, info->nsig, out_ann);
 
+    /* Mark the first sample of every loop pass (Pass 1 and wrap-arounds). */
+    if (wfdb_bg_cur_samp == wfdb_bg_start_samp) {
+        for (u8 s = 0U; s < info->nsig; s++) {
+            out_ann[s] |= ANN_BIT_LOOP_START;
+        }
+    }
+
     wfdb_bg_cur_samp++;
     return 1U;
 }

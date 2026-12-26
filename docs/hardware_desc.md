@@ -75,7 +75,9 @@ All board-level pin assignments are centralized in [`drivers/bme463_hw.h`](../dr
 | `26..27` | `crc16` | `u16` | CRC-16/CCITT-FALSE (`0x1021`, seed `0xFFFF`) | Integrity check over bytes `0..25` (`26 B`) |
 
 > [!TIP]
-> **Mid-Stream RECEIVER Reset Recovery:** If a student resets their RECEIVER Pico while the SENDER is actively streaming at `1000 SPS`, the RECEIVER waits for `CSn` (`GP21`) high-to-low transition, reads 28 bytes, verifies `pkt.sync == 0xA55A` and `slave_spi_crc16(&pkt, 26) == pkt.crc16`, and discards any partial first frame without corrupting downstream DSP filters.
+> **Mid-Stream RECEIVER Reset & Single-Pass Capture:**
+> * **Frame Integrity:** If a student resets their RECEIVER Pico while the SENDER is streaming, the RECEIVER waits for `CSn` (`GP21`) falling edge, reads 28 bytes, verifies `pkt.sync == 0xA55A` and `slave_spi_crc16(&pkt, 26) == pkt.crc16`, and discards any partial first frame.
+> * **Exact Loop Window Capture (`ANN_BIT_LOOP_START`, Bit `31` = `0x80000000`):** In PhysioNet mode, `Bit 31` is broadcast across all 4 `ann[0..3]` masks on the first sample of Pass 1 and on the first sample of every subsequent loop wrap-around, allowing the RECEIVER to start recording on the first `ANN_BIT_LOOP_START` pulse and stop cleanly on the next.
 
 ### 3.3 Quad 12-Bit Analog Output (`MCP4728T` on `I2C0` — `GP10, GP16..GP17`)
 * **I2C Address & Speed:** 7-bit address `0x60`, `400 kHz` Fast Mode (`I2C0`).

@@ -225,12 +225,15 @@ static void pb_produce_frame(stream_frame_t *out) {
             guard++;
         }
 
+        /* Broadcast ANN_BIT_LOOP_START to all 4 channels (including empty
+         * boxes) whenever start_samp is emitted. */
+        u32 loop_pulse = pb_ann_pend_imp[0] & ANN_BIT_LOOP_START;
         f32 frac = (f32)pb_resamp_pos;
         for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
             u8 sig_num = pb_rec_box_sig[b];
             if ((sig_num == 0U) || (sig_num > pb_rec_info.nsig)) {
                 out->ch[b]  = (i16)WAVEGEN_MID_CODE;
-                out->ann[b] = 0UL;
+                out->ann[b] = loop_pulse;
             } else {
                 u8 s = (u8)(sig_num - 1U);
                 if (pb_interp == PATCHBAY_INTERP_LINEAR) {
@@ -250,7 +253,8 @@ static void pb_produce_frame(stream_frame_t *out) {
                     out->ch[b] = pb_rec_prev[s];
                 }
                 out->ann[b] = pb_ann_pend_imp[s] |
-                              (pb_ann_prev[s] & ANN_STATE_MASK);
+                              (pb_ann_prev[s] & ANN_STATE_MASK) |
+                              loop_pulse;
             }
         }
 

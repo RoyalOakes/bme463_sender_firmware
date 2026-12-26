@@ -1,6 +1,6 @@
 # BME463 SENDER Firmware (`RP2350` / Raspberry Pi Pico 2)
 
-Firmware for the **Master Signal-Generator & PhysioNet Streamer (`SENDER` / `MCU1`)** on the BME 463 Biomedical Signal Processing laboratory platform.
+Firmware for the **Master Signal-Generator & PhysioNet Streamer (`SENDER` / `MCU1`)** on the BME 463 "Computers in Medicine" laboratory platform.
 
 Connected over USB CDC serial to a host terminal (PuTTY / CoolTerm), the **SENDER** reads physiological records from a microSD card (or synthesizes calibrated waveforms and simulated ECGs), injects configurable real-time noise, and streams 4 synchronized channels simultaneously to:
 1. **`MCP4728T` Quad 12-Bit DAC (`0..3.3 V`)** for live oscilloscope verification.

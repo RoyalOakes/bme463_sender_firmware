@@ -8,7 +8,7 @@
 
 ## 1. Purpose & Pedagogical Context
 
-The **BME463 SENDER** firmware runs on the instructor-maintained **Master Raspberry Pi Pico 2 (`MCU1`, RP2350)** on the BME 463 Biomedical Signal Processing laboratory motherboard. Its purpose is to feed clean or controllably noisy physiological and synthetic waveforms—simultaneously as **analog voltages** (via an `MCP4728T` quad 12-bit DAC for oscilloscope inspection) and **time-synchronized digital packets with ground-truth annotations** (via `4 MHz` `SPI0` to a student-programmed **RECEIVER Pico 2, `MCU2`**).
+The **BME463 SENDER** firmware runs on the instructor-maintained **Master Raspberry Pi Pico 2 (`MCU1`, RP2350)** on the BME 463 "Computers in Medicine" laboratory motherboard. Its purpose is to feed clean or controllably noisy physiological and synthetic waveforms—simultaneously as **analog voltages** (via an `MCP4728T` quad 12-bit DAC for oscilloscope inspection) and **time-synchronized digital packets with ground-truth annotations** (via `4 MHz` `SPI0` to a student-programmed **RECEIVER Pico 2, `MCU2`**).
 
 By isolating FAT/exFAT SD card I/O, WFDB binary format decoding, resampling, noise synthesis, and hard real-time dual-core scheduling inside the SENDER, students work exclusively on DSP algorithms (filtering, QRS detection, arrhythmia classification, sleep/respiration analysis) on the RECEIVER.
 

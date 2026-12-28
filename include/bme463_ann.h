@@ -1,6 +1,11 @@
 /**
  * @file bme463_ann.h
  * @brief Curated 32-bit annotation bitmask definitions (impulse & state bits).
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03
+ * - Requirements: SRS-IF-01, SRS-SIG-05, SRS-SIG-06, SRS-SIG-07
+ * - Architecture: ARCH-05, ARCH-06, ARCH-08, ARCH-10
  */
 
 #ifndef BME463_ANN_H

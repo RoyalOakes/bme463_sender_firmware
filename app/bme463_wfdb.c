@@ -1,6 +1,12 @@
 /**
  * @file bme463_wfdb.c
  * @brief PhysioNet WFDB header parser, sample decoder, and ANNOTATORS helpers.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-01, UN-02
+ * - **SRS:** SRS-SIG-01, SRS-SIG-05, SRS-SIG-06, SRS-SIG-07, SRS-SAF-01,
+ *            SRS-SAF-03
+ * - **Architecture:** ARCH-05
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -878,6 +884,9 @@ static u8 wfdb_stream_u8(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads a signed 8-bit integer from the buffered stream.
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Signed 8-bit delta widened to i32.
  */
 static i32 wfdb_r8_signed(FIL *fp, wfdb_stream_t *st) {
     u8 b = wfdb_stream_u8(fp, st);
@@ -886,6 +895,9 @@ static i32 wfdb_r8_signed(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads a 16-bit little-endian two's-complement sample.
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Signed 16-bit sample widened to i32.
  */
 static i32 wfdb_r16(FIL *fp, wfdb_stream_t *st) {
     u16 lo = (u16)wfdb_stream_u8(fp, st);
@@ -896,6 +908,9 @@ static i32 wfdb_r16(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads a 16-bit big-endian (format 61) two's-complement sample.
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Signed 16-bit sample widened to i32.
  */
 static i32 wfdb_r61(FIL *fp, wfdb_stream_t *st) {
     u16 hi = (u16)wfdb_stream_u8(fp, st);
@@ -906,6 +921,9 @@ static i32 wfdb_r61(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads one 12-bit packed sample (format 212: 2 samples in 3 bytes).
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Sign-extended 12-bit sample widened to i32.
  */
 static i32 wfdb_r212(FIL *fp, wfdb_stream_t *st) {
     u32 v = 0U;
@@ -928,6 +946,9 @@ static i32 wfdb_r212(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads one 10-bit packed sample (format 310: 3 samples in 4 bytes).
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Sign-extended 10-bit sample widened to i32.
  */
 static i32 wfdb_r310(FIL *fp, wfdb_stream_t *st) {
     u32 v = 0U;
@@ -954,6 +975,9 @@ static i32 wfdb_r310(FIL *fp, wfdb_stream_t *st) {
 
 /**
  * @brief Reads one 10-bit packed sample (format 311: 3 samples in 4 bytes).
+ * @param fp Open FatFs signal file handle.
+ * @param st Buffered decoder state.
+ * @return Sign-extended 10-bit sample widened to i32.
  */
 static i32 wfdb_r311(FIL *fp, wfdb_stream_t *st) {
     u32 v = 0U;
@@ -1040,6 +1064,11 @@ static u8 wfdb_decode_frame(FIL *fp,
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Returns a descriptive static string for a wfdb_err_t status code.
+ * @param err WFDB error code.
+ * @return Static null-terminated error description string.
+ */
 const char *wfdb_err_str(wfdb_err_t err) {
     switch (err) {
         case WFDB_OK:
@@ -1065,6 +1094,11 @@ const char *wfdb_err_str(wfdb_err_t err) {
     }
 }
 
+/**
+ * @brief Returns the nominal bit resolution implied by a WFDB format code.
+ * @param fmt WFDB format code (e.g., 212, 16, 80).
+ * @return Nominal bit width (8, 10, 12, or 16), or 0U if unsupported.
+ */
 u8 wfdb_fmt_bit_width(u16 fmt) {
     switch (fmt) {
         case 8U:
@@ -1084,6 +1118,10 @@ u8 wfdb_fmt_bit_width(u16 fmt) {
     }
 }
 
+/**
+ * @brief Clears and invalidates a cached ANNOTATORS extension list.
+ * @param cache Pointer to cache struct to reset (ignored if NULL).
+ */
 void wfdb_clear_ann_cache(wfdb_ann_cache_t *cache) {
     memset(&wfdb_last_rec, 0, sizeof(wfdb_last_rec));
     if (cache != NULL) {
@@ -1091,6 +1129,11 @@ void wfdb_clear_ann_cache(wfdb_ann_cache_t *cache) {
     }
 }
 
+/**
+ * @brief Populates cache from "<dir_path>/ANNOTATORS" (or parent directory).
+ * @param dir_path Normalized directory path (e.g., "0:/mitbih").
+ * @param cache    Destination cache populated with annotator extensions.
+ */
 void wfdb_refresh_annotators(const char *dir_path, wfdb_ann_cache_t *cache) {
     /* Reset per-listing 1-record memo so disk state is always fresh. */
     memset(&wfdb_last_rec, 0, sizeof(wfdb_last_rec));
@@ -1128,6 +1171,13 @@ void wfdb_refresh_annotators(const char *dir_path, wfdb_ann_cache_t *cache) {
     (void)f_close(&wfdb_fil);
 }
 
+/**
+ * @brief Extracts the record stem if fname ends with ".hea".
+ * @param fname    Filename to inspect (e.g., "100.hea").
+ * @param out_stem Destination buffer receiving stem without ".hea".
+ * @param out_size Capacity of out_stem in bytes.
+ * @return 1U if fname is a valid ".hea" name and stem fit, 0U otherwise.
+ */
 u8 wfdb_extract_hea_stem(const char *fname, char *out_stem, u8 out_size) {
     if ((fname == NULL) || (out_stem == NULL) || (out_size < 2U)) {
         return 0U;
@@ -1152,6 +1202,14 @@ u8 wfdb_extract_hea_stem(const char *fname, char *out_stem, u8 out_size) {
     return 1U;
 }
 
+/**
+ * @brief Resolves a record target (stem, "<stem>.hea", or "<stem>.<data_ext>")
+ *        in dir_path, parses the header, and verifies the data file exists.
+ * @param dir_path  Normalized directory containing the record.
+ * @param leaf_name Record stem or filename ("100", "100.hea", or "100.dat").
+ * @param out_info  Non-NULL struct populated with record and signal metadata.
+ * @return WFDB_OK on success, or specific wfdb_err_t reason on failure.
+ */
 wfdb_err_t wfdb_load_record(const char *dir_path,
                             const char *leaf_name,
                             wfdb_rec_info_t *out_info) {
@@ -1208,6 +1266,13 @@ wfdb_err_t wfdb_load_record(const char *dir_path,
     return WFDB_OK;
 }
 
+/**
+ * @brief Checks whether "<dir_path>/<rec_stem>.hea" is a playable record.
+ * @param dir_path Normalized directory path containing the record.
+ * @param rec_stem Record name without extension (e.g., "100").
+ * @param out_info Optional output struct receiving parsed header metadata.
+ * @return 1U if playable, 0U otherwise.
+ */
 u8 wfdb_check_record_playable(const char *dir_path,
                               const char *rec_stem,
                               wfdb_rec_info_t *out_info) {
@@ -1219,6 +1284,15 @@ u8 wfdb_check_record_playable(const char *dir_path,
     return 1U;
 }
 
+/**
+ * @brief Discovers existing annotator files for rec_stem using ANNOTATORS.
+ * @param dir_path Normalized directory path containing the record.
+ * @param rec_stem Record stem without extension (e.g., "100").
+ * @param data_fn  Primary data filename (excluded from annotator matches).
+ * @param out_anns Array populated with discovered annotators and descriptions.
+ * @param max_anns Capacity of out_anns array.
+ * @return Number of matching annotator files found on disk (0..max_anns).
+ */
 u8 wfdb_find_record_annotators(const char *dir_path,
                                const char *rec_stem,
                                const char *data_fn,
@@ -1312,6 +1386,15 @@ u8 wfdb_find_record_annotators(const char *dir_path,
     return found;
 }
 
+/**
+ * @brief Decodes up to num_frames raw sample frames from a loaded WFDB record.
+ * @param dir_path    Normalized directory containing info->data_fname.
+ * @param info        Validated record metadata from wfdb_load_record().
+ * @param num_frames  Requested sample frame count (<= WFDB_MAX_PREVIEW_N).
+ * @param out_samples 2D output array [num_frames][WFDB_MAX_NSIG].
+ * @param out_read    Populated with the actual number of frames decoded.
+ * @return WFDB_OK on success (including EOF truncation), or error code.
+ */
 wfdb_err_t wfdb_read_samples(const char *dir_path,
                              const wfdb_rec_info_t *info,
                              u8 num_frames,
@@ -1410,6 +1493,8 @@ static wfdb_ann_role_t wfdb_detect_ann_role(const char *ann_fname) {
 
 /**
  * @brief Initializes a binary annotation decoder at file offset base_ofs.
+ * @param dec      Annotation decoder state to clear and initialize.
+ * @param base_ofs Starting byte offset within the annotation file.
  */
 static void wfdb_ann_dec_init(wfdb_ann_dec_t *dec, FSIZE_t base_ofs) {
     if (dec == NULL) {
@@ -1421,6 +1506,10 @@ static void wfdb_ann_dec_init(wfdb_ann_dec_t *dec, FSIZE_t base_ofs) {
 
 /**
  * @brief Ensures at least min_bytes are buffered in io (up to 2 bytes).
+ * @param fp        Open FatFs annotation file handle.
+ * @param io        Buffered byte reader state.
+ * @param min_bytes Minimum unread bytes required in io->buf.
+ * @return 1U if at least min_bytes are available, 0U on EOF or I/O error.
  */
 static u8 wfdb_ann_fill(FIL *fp, wfdb_ann_io_t *io, u16 min_bytes) {
     if ((fp == NULL) || (io == NULL) || (io->io_err != 0U)) {
@@ -1459,6 +1548,10 @@ static u8 wfdb_ann_fill(FIL *fp, wfdb_ann_io_t *io, u16 min_bytes) {
 
 /**
  * @brief Peeks the next little-endian 16-bit word without advancing io->pos.
+ * @param fp    Open FatFs annotation file handle.
+ * @param io    Buffered byte reader state.
+ * @param out_w Destination receiving the peeked 16-bit word.
+ * @return 1U on success, 0U on EOF or I/O error.
  */
 static u8 wfdb_ann_peek_u16(FIL *fp, wfdb_ann_io_t *io, u16 *out_w) {
     if ((out_w == NULL) || (wfdb_ann_fill(fp, io, 2U) == 0U)) {
@@ -1473,6 +1566,10 @@ static u8 wfdb_ann_peek_u16(FIL *fp, wfdb_ann_io_t *io, u16 *out_w) {
 
 /**
  * @brief Reads and consumes one little-endian 16-bit word from io.
+ * @param fp    Open FatFs annotation file handle.
+ * @param io    Buffered byte reader state.
+ * @param out_w Destination receiving the 16-bit word.
+ * @return 1U on success, 0U on EOF or I/O error.
  */
 static u8 wfdb_ann_get_u16(FIL *fp, wfdb_ann_io_t *io, u16 *out_w) {
     if (wfdb_ann_peek_u16(fp, io, out_w) == 0U) {
@@ -1484,6 +1581,10 @@ static u8 wfdb_ann_get_u16(FIL *fp, wfdb_ann_io_t *io, u16 *out_w) {
 
 /**
  * @brief Reads and consumes one raw byte from io.
+ * @param fp    Open FatFs annotation file handle.
+ * @param io    Buffered byte reader state.
+ * @param out_b Destination receiving the read byte.
+ * @return 1U on success, 0U on EOF or I/O error.
  */
 static u8 wfdb_ann_get_u8(FIL *fp, wfdb_ann_io_t *io, u8 *out_b) {
     if ((out_b == NULL) || (wfdb_ann_fill(fp, io, 1U) == 0U)) {
@@ -1639,6 +1740,8 @@ static u8 wfdb_ann_read_event(FIL *fp,
 
 /**
  * @brief Updates sleep/apnea sustained flags from an slpdb .st NOTE AUX line.
+ * @param aux      Null-terminated AUX note string (e.g., "2 OA").
+ * @param io_state Persistent channel state bitmask updated in place.
  */
 static void wfdb_apply_sleep_aux(const char *aux, u32 *io_state) {
     if ((aux == NULL) || (io_state == NULL)) {
@@ -1697,6 +1800,8 @@ static void wfdb_apply_sleep_aux(const char *aux, u32 *io_state) {
 
 /**
  * @brief Updates sustained rhythm bits from a WFDB '+' (28) RHYTHM AUX label.
+ * @param aux      Null-terminated AUX rhythm label (e.g., "(AFIB", "(N").
+ * @param io_state Persistent channel state bitmask updated in place.
  */
 static void wfdb_apply_rhythm_aux(const char *aux, u32 *io_state) {
     if (io_state == NULL) {
@@ -1823,6 +1928,8 @@ static u32 wfdb_ann_map_event(const wfdb_ann_ev_t *ev,
 
 /**
  * @brief Rewinds one open background annotator stream to its O(1) checkpoint.
+ * @param st Background annotator stream state.
+ * @return 1U on success (or if stream is closed), 0U on seek/I/O error.
  */
 static u8 wfdb_bg_ann_rewind_one(wfdb_bg_ann_t *st) {
     if ((st == NULL) || (st->is_open == 0U)) {
@@ -1846,6 +1953,9 @@ static u8 wfdb_bg_ann_rewind_one(wfdb_bg_ann_t *st) {
 /**
  * @brief Discovers, opens, pre-scans (for CHN usage), and checkpoints up to
  *        WFDB_MAX_BG_ANNS annotator files for background playback.
+ * @param dir_path   Normalized directory containing the record.
+ * @param info       Validated record metadata.
+ * @param start_samp Inclusive loop start sample index for checkpointing.
  */
 static void wfdb_bg_open_annotators(const char *dir_path,
                                     const wfdb_rec_info_t *info,
@@ -1948,6 +2058,9 @@ static void wfdb_bg_open_annotators(const char *dir_path,
 /**
  * @brief Advances all open background annotator streams at frame samp and
  *        merges per-signal 32-bit masks via bitwise OR.
+ * @param samp    Current 0-based WFDB sample frame index.
+ * @param nsig    Number of signals in the active record.
+ * @param out_ann Output array [WFDB_MAX_NSIG] receiving merged 32-bit masks.
  */
 static void wfdb_bg_step_annotators(u32 samp,
                                     u8 nsig,
@@ -2033,6 +2146,9 @@ static u8 wfdb_bg_rewind_internal(const wfdb_rec_info_t *info) {
     return 1U;
 }
 
+/**
+ * @brief Closes any active background WFDB playback and annotator streams.
+ */
 void wfdb_bg_close(void) {
     for (u8 k = 0U; k < WFDB_MAX_BG_ANNS; k++) {
         if (wfdb_bg_anns[k].is_open != 0U) {
@@ -2048,6 +2164,15 @@ void wfdb_bg_close(void) {
     }
 }
 
+/**
+ * @brief Opens a WFDB data file and discovered annotators for looped playback
+ *        over [start_samp, end_samp).
+ * @param dir_path   Normalized directory containing info->data_fname.
+ * @param info       Validated record metadata.
+ * @param start_samp Inclusive starting sample frame index.
+ * @param end_samp   Exclusive ending sample frame index (> start_samp).
+ * @return WFDB_OK on success, or error code on open/seek failure.
+ */
 wfdb_err_t wfdb_bg_open(const char *dir_path,
                         const wfdb_rec_info_t *info,
                         u32 start_samp,
@@ -2142,6 +2267,14 @@ wfdb_err_t wfdb_bg_open(const char *dir_path,
     return WFDB_OK;
 }
 
+/**
+ * @brief Reads the next sample frame and per-signal 32-bit annotation masks
+ *        from the open background stream, looping cleanly at end_samp.
+ * @param info      Validated record metadata matching wfdb_bg_open().
+ * @param out_frame Output array [WFDB_MAX_NSIG] receiving signed 16-bit codes.
+ * @param out_ann   Output array [WFDB_MAX_NSIG] receiving 32-bit annotations.
+ * @return 1U on success, 0U on fatal I/O error or if stream is closed.
+ */
 u8 wfdb_bg_next_frame(const wfdb_rec_info_t *info,
                       i16 out_frame[WFDB_MAX_NSIG],
                       u32 out_ann[WFDB_MAX_NSIG]) {
@@ -2194,6 +2327,11 @@ u8 wfdb_bg_next_frame(const wfdb_rec_info_t *info,
     return 1U;
 }
 
+/**
+ * @brief Returns the standard PhysioNet WFDB mnemonic symbol for an ann code.
+ * @param code WFDB annotation code (0..49).
+ * @return Short static ASCII symbol string (e.g., "N", "V", "+", "[").
+ */
 const char *wfdb_ann_code_sym(u8 code) {
     static const char *const syms[WFDB_MAX_ANN_CODE + 1U] = {
         ".", "N", "L", "R", "a", "V", "F", "J", "A", "S",
@@ -2208,6 +2346,11 @@ const char *wfdb_ann_code_sym(u8 code) {
     return syms[code];
 }
 
+/**
+ * @brief Returns a compact human-readable label for a WFDB annotation code.
+ * @param code WFDB annotation code (0..49).
+ * @return Short static ASCII name (e.g., "NORMAL", "PVC", "RHYTHM").
+ */
 const char *wfdb_ann_code_name(u8 code) {
     static const char *const names[WFDB_MAX_ANN_CODE + 1U] = {
         "NOTQRS", "NORMAL", "LBBB",   "RBBB",   "ABERR",
@@ -2227,6 +2370,19 @@ const char *wfdb_ann_code_name(u8 code) {
     return names[code];
 }
 
+/**
+ * @brief Scans a WFDB binary annotation file for `anninfo`, summarizing event
+ *        counts, bitmasks, and up to max_items preview items in [start, end).
+ * @param dir_path     Normalized directory containing ann_fname.
+ * @param ann_fname    Annotator filename (e.g., "100.atr").
+ * @param start_samp   Inclusive start sample filter (0 for start of file).
+ * @param end_samp     Exclusive end sample filter (0 for no upper limit).
+ * @param out_sum      Non-NULL output struct receiving counts and masks.
+ * @param out_items    Optional preview buffer of size >= max_items (or NULL).
+ * @param max_items    Max preview events to capture (0..WFDB_MAX_PREVIEW_N).
+ * @param out_item_cnt Optional output receiving count of captured previews.
+ * @return WFDB_OK on success, or error code if missing/unreadable.
+ */
 wfdb_err_t wfdb_inspect_annotator(const char *dir_path,
                                   const char *ann_fname,
                                   u32 start_samp,
@@ -2334,6 +2490,14 @@ wfdb_err_t wfdb_inspect_annotator(const char *dir_path,
     return WFDB_OK;
 }
 
+/**
+ * @brief Classifies a directory entry for `ls` syntax highlighting.
+ * @param dir_path  Normalized directory containing fname.
+ * @param fname     Filename entry inside dir_path.
+ * @param ann_cache Cached ANNOTATORS extensions for dir_path.
+ * @return WFDB_ROLE_DATA (green), WFDB_ROLE_ANNOT (magenta), or
+ *         WFDB_ROLE_OTHER.
+ */
 wfdb_file_role_t wfdb_classify_file(const char *dir_path,
                                     const char *fname,
                                     const wfdb_ann_cache_t *ann_cache) {

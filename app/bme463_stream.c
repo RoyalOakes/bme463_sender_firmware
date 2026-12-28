@@ -1,6 +1,12 @@
 /**
  * @file bme463_stream.c
  * @brief Core 0<->Core 1 SPSC sample FIFO and Core 1 real-time output engine.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-01, UN-02, UN-03
+ * - **SRS:** SRS-RT-01, SRS-RT-02, SRS-RT-03, SRS-IF-01, SRS-IF-03,
+ *            SRS-IF-04, SRS-SIG-04, SRS-SAF-01
+ * - **Architecture:** ARCH-09
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -277,6 +283,9 @@ static void stream_core1_entry(void) {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes the SPSC stream FIFO and launches the Core 1 engine.
+ */
 void stream_init(void) {
     static u8 initialized = 0U;
     if (initialized != 0U) {
@@ -312,17 +321,30 @@ void stream_init(void) {
     initialized = 1U;
 }
 
+/**
+ * @brief Returns the number of unread frames currently queued in the FIFO.
+ * @return Count of queued frames (0 .. STREAM_FIFO_FRAMES - 1).
+ */
 u32 stream_queued_frames(void) {
     u32 wr = stream_wr_idx;
     u32 rd = stream_rd_idx;
     return (wr - rd) & STREAM_FIFO_MASK;
 }
 
+/**
+ * @brief Returns the number of free frame slots available for Core 0 pushes.
+ * @return Available frame capacity (0 .. STREAM_FIFO_FRAMES - 1).
+ */
 u32 stream_free_space(void) {
     u32 used = stream_queued_frames();
     return (STREAM_FIFO_FRAMES - 1U) - used;
 }
 
+/**
+ * @brief Pushes one 4-channel sample + annotation frame onto the SPSC FIFO.
+ * @param frame Non-NULL pointer to the 4-channel frame to enqueue.
+ * @return 1U on success, 0U if the FIFO is full or frame is NULL.
+ */
 u8 stream_push_frame(const stream_frame_t *frame) {
     if (frame == NULL) {
         return 0U;
@@ -341,6 +363,12 @@ u8 stream_push_frame(const stream_frame_t *frame) {
     return 1U;
 }
 
+/**
+ * @brief Updates the additive noise configuration for a single box (0..3).
+ *        Safe to call from Core 0 both while idle and during active playback.
+ * @param box_idx Box index in [0, 3].
+ * @param cfg     Noise configuration copied atomically for Core 1.
+ */
 void stream_set_box_noise(u8 box_idx, const noise_cfg_t *cfg) {
     if ((box_idx >= STREAM_NUM_CHANNELS) || (cfg == NULL)) {
         return;
@@ -357,6 +385,13 @@ void stream_set_box_noise(u8 box_idx, const noise_cfg_t *cfg) {
     }
 }
 
+/**
+ * @brief Latches scaling/noise configs and starts Core 1 timed streaming.
+ *        Caller should pre-fill the FIFO via stream_push_frame() first.
+ * @param fs_out Output sample rate in Hz [STREAM_MIN_FS_HZ..STREAM_MAX_FS_HZ].
+ * @param scales 4-element array of per-box DAC scaling metadata.
+ * @param noises 4-element array of initial per-box noise configs.
+ */
 void stream_start(f32 fs_out,
                   const stream_box_scale_t scales[STREAM_NUM_CHANNELS],
                   const noise_cfg_t noises[STREAM_NUM_CHANNELS]) {
@@ -408,6 +443,9 @@ void stream_start(f32 fs_out,
     }
 }
 
+/**
+ * @brief Stops Core 1 timed streaming, flushes the FIFO, and parks the DAC.
+ */
 void stream_stop(void) {
     stream_req_run = 0U;
     __dmb();
@@ -424,10 +462,18 @@ void stream_stop(void) {
     __dmb();
 }
 
+/**
+ * @brief Queries whether Core 1 real-time playback is currently active.
+ * @return 1U if streaming is active, 0U if stopped.
+ */
 u8 stream_is_running(void) {
     return (stream_req_run != 0U) ? 1U : 0U;
 }
 
+/**
+ * @brief Returns the cumulative FIFO underrun count for the active session.
+ * @return Number of Core 1 sample ticks that suffered a FIFO underrun.
+ */
 u32 stream_get_underruns(void) {
     return stream_underruns;
 }

@@ -1,6 +1,12 @@
 /**
  * @file bme463_cmd.c
  * @brief Command tokenization, lookup table, and built-in command handlers.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-01, UN-02, UN-03, UN-04, UN-05
+ * - **SRS:** SRS-RT-01, SRS-RT-04, SRS-SIG-01, SRS-SIG-05, SRS-SIG-06,
+ *            SRS-CLI-02, SRS-CLI-03, SRS-MEM-03, SRS-MEM-04, SRS-SYS-02
+ * - **Architecture:** ARCH-04
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2654,6 +2660,14 @@ static void cmd_handle_stop(u8 argc, char *argv[]) {
 /**
  * @brief Prints decoded summary, type histogram, and optional preview rows
  *        for a single WFDB annotator file (< 80 cols, 7-bit ASCII).
+ * @param ann_fname Annotator filename (e.g., "100.atr").
+ * @param ann_desc  Human-readable annotator description string.
+ * @param fs_hz     Record sample frequency in Hz for timestamp formatting.
+ * @param win_s0    Inclusive filter window start sample index.
+ * @param win_s1    Exclusive filter window end sample index (0 = full span).
+ * @param sum       Decoded summary and per-code event histogram.
+ * @param items     Optional array of preview annotation items.
+ * @param item_cnt  Number of populated preview items in @p items.
  */
 static void cmd_print_one_anninfo(const char *ann_fname,
                                   const char *ann_desc,
@@ -2973,6 +2987,11 @@ static void cmd_handle_anninfo(u8 argc, char *argv[]) {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Returns the current working directory string when the SD card is
+ *        mounted (e.g., "0:" or "0:/mitbih"), or "" when unmounted.
+ * @return Null-terminated current working directory string.
+ */
 const char *cmd_get_cwd(void) {
     sd_card_t *p_sd = sd_get_by_num(0U);
     if ((p_sd == NULL) || (!p_sd->mounted)) {
@@ -2987,6 +3006,10 @@ const char *cmd_get_cwd(void) {
     return cmd_cwd;
 }
 
+/**
+ * @brief Parses and executes a null-terminated command line string.
+ * @param line Raw null-terminated command string submitted by the CLI.
+ */
 void cmd_process(const char *line) {
     char work_buf[CMD_LINE_BUF_SIZE] = {0};
     char *argv[CMD_MAX_ARGS + 1U] = {NULL};

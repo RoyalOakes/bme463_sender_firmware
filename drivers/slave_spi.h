@@ -2,6 +2,11 @@
  * @file slave_spi.h
  * @brief Driver interface and 28-byte CRC-protected packet format for the
  *        4 MHz SPI0 (Mode 0) interconnect to the RECEIVER Pico.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03, UN-05
+ * - Requirements: SRS-RT-02, SRS-IF-01, SRS-IF-02
+ * - Architecture: ARCH-10
  */
 
 #ifndef BME463_SLAVE_SPI_H

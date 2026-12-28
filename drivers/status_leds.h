@@ -1,6 +1,11 @@
 /**
  * @file status_leds.h
  * @brief Driver interface for discrete status LEDs (GP0 red, GP2/GP4 green).
+ *
+ * @par Traceability
+ * - User Needs: UN-03, UN-05
+ * - Requirements: SRS-SYS-01
+ * - Architecture: ARCH-12
  */
 
 #ifndef BME463_STATUS_LEDS_H

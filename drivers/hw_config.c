@@ -1,6 +1,11 @@
 /**
  * @file hw_config.c
  * @brief FatFs third-party driver glue for the board's single microSD socket.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-05
+ * - Requirements: SRS-SIG-01, SRS-CLI-02, SRS-SYS-01
+ * - Architecture: ARCH-02
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -50,10 +55,19 @@ static sd_card_t hw_sd_card = {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Returns the number of microSD card sockets present on the board.
+ * @return Always 1U (single microSD socket).
+ */
 size_t sd_get_num(void) {
     return 1U;
 }
 
+/**
+ * @brief Retrieves the FatFs SD card descriptor for logical socket index num.
+ * @param num Zero-based SD socket index (only 0U is valid).
+ * @return Pointer to hw_sd_card if num == 0U, or NULL otherwise.
+ */
 sd_card_t *sd_get_by_num(size_t num) {
     if (num == 0U) {
         return &hw_sd_card;
@@ -61,10 +75,19 @@ sd_card_t *sd_get_by_num(size_t num) {
     return NULL;
 }
 
+/**
+ * @brief Returns the number of SPI controllers dedicated to FatFs SD storage.
+ * @return Always 1U (SPI1 controller).
+ */
 size_t spi_get_num(void) {
     return 1U;
 }
 
+/**
+ * @brief Retrieves the FatFs SPI bus descriptor for controller index num.
+ * @param num Zero-based SPI bus index (only 0U is valid).
+ * @return Pointer to hw_sd_spi if num == 0U, or NULL otherwise.
+ */
 spi_t *spi_get_by_num(size_t num) {
     if (num == 0U) {
         return &hw_sd_spi;
@@ -72,6 +95,10 @@ spi_t *spi_get_by_num(size_t num) {
     return NULL;
 }
 
+/**
+ * @brief Supplies a deterministic packed FAT timestamp (2026-01-01 00:00:00).
+ * @return 32-bit packed FAT date/time bitfield required by FatFs.
+ */
 DWORD get_fattime(void) {
     return (DWORD)((HW_FAT_YEAR_OFFSET << 25U) |
                    (HW_FAT_MONTH << 21U) |

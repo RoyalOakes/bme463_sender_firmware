@@ -1,6 +1,11 @@
 /**
  * @file slave_spi.c
  * @brief Packetizer, CRC-16 calculator, and SPI0 TX stub for RECEIVER link.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03, UN-05
+ * - Requirements: SRS-RT-02, SRS-IF-01, SRS-IF-02
+ * - Architecture: ARCH-10
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -32,12 +37,21 @@ static slave_spi_packet_t slave_spi_tx_pkt;
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes the 4 MHz Master Mode 0 (CPOL=0, CPHA=0) SPI0 link.
+ */
 void slave_spi_init(void) {
     /* Reserved pins (GP18=SCK, GP19=TX, GP20=RX, GP21=CSn) will be configured
      * for SPI0 Master Mode 0 (CPOL=0, CPHA=0) at HW_SLAVE_SPI_BAUD_HZ (4 MHz)
      * once the dual-Pico motherboard interconnect is populated. */
 }
 
+/**
+ * @brief Computes CRC-16/CCITT-FALSE over a byte buffer.
+ * @param data Input byte buffer.
+ * @param len  Number of bytes to hash.
+ * @return 16-bit CRC checksum.
+ */
 u16 slave_spi_crc16(const u8 *data, u32 len) {
     u16 crc = SLAVE_SPI_CRC16_SEED;
 
@@ -59,6 +73,13 @@ u16 slave_spi_crc16(const u8 *data, u32 len) {
     return crc;
 }
 
+/**
+ * @brief Packs 4x i16 samples and 4x u32 annotation masks into a 28-byte
+ *        little-endian packet with sync word and CRC-16.
+ * @param out_pkt   Destination 28-byte packet struct.
+ * @param samples   Array of 4 raw signed 16-bit samples (Boxes A..D).
+ * @param ann_masks Array of 4 curated 32-bit annotation masks (Boxes A..D).
+ */
 void slave_spi_pack_frame(slave_spi_packet_t *out_pkt,
                           const i16 samples[SLAVE_SPI_NUM_CHANNELS],
                           const u32 ann_masks[SLAVE_SPI_NUM_CHANNELS]) {
@@ -75,6 +96,11 @@ void slave_spi_pack_frame(slave_spi_packet_t *out_pkt,
                                      SLAVE_SPI_CRC_PAYLOAD_LEN);
 }
 
+/**
+ * @brief Builds and transmits one 28-byte CRC-protected packet over SPI0.
+ * @param samples   Array of 4 raw signed 16-bit samples (Boxes A..D).
+ * @param ann_masks Array of 4 curated 32-bit annotation masks (Boxes A..D).
+ */
 void slave_spi_send_frame(const i16 samples[SLAVE_SPI_NUM_CHANNELS],
                           const u32 ann_masks[SLAVE_SPI_NUM_CHANNELS]) {
     slave_spi_pack_frame(&slave_spi_tx_pkt, samples, ann_masks);

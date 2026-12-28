@@ -1,6 +1,11 @@
 /**
  * @file status_leds.c
  * @brief Non-blocking state machine (GPIO-stubbed) for discrete status LEDs.
+ *
+ * @par Traceability
+ * - User Needs: UN-03, UN-05
+ * - Requirements: SRS-SYS-01
+ * - Architecture: ARCH-12
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -28,6 +33,9 @@ static u8 led_err_lit   = 0U;
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes external discrete status LEDs (GP0, GP2, GP4).
+ */
 void status_leds_init(void) {
     leds_fatal_fault = 0U;
     led_stat0_lit    = 0U;
@@ -38,11 +46,19 @@ void status_leds_init(void) {
      * (STAT1 reserved OFF) will be muxed to SIO outputs when populated. */
 }
 
+/**
+ * @brief Latches a fatal non-CLI hardware/boot fault (drives GP0 solid red).
+ */
 void status_leds_set_fatal_fault(void) {
     leds_fatal_fault = 1U;
     led_err_lit      = 1U;
 }
 
+/**
+ * @brief Non-blocking Core 0 service hook updating discrete LED states.
+ * @param usb_connected Non-zero when USB CDC terminal DTR is active.
+ * @param is_playing    Non-zero when Core 1 stream playback is active.
+ */
 void status_leds_service(u8 usb_connected, u8 is_playing) {
     u64 now_ms = time_us_64() / 1000ULL;
 

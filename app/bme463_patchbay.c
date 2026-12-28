@@ -2,6 +2,12 @@
  * @file bme463_patchbay.c
  * @brief Core 0 exclusive source mode, 4-box routing (A..D), resampler,
  *        and Core 0 -> Core 1 FIFO feeder.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-01, UN-02, UN-03
+ * - **SRS:** SRS-RT-01, SRS-RT-04, SRS-SIG-01, SRS-SIG-02, SRS-SIG-03,
+ *            SRS-SIG-04, SRS-SIG-05, SRS-SIG-07, SRS-SYS-02
+ * - **Architecture:** ARCH-08
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -439,6 +445,9 @@ static void pb_format_noise_str(u8 b, char *buf, size_t sz) {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes the 4-box patchbay to empty signal and noise slots.
+ */
 void patchbay_init(void) {
     wavegen_init();
     noise_init();
@@ -454,6 +463,9 @@ void patchbay_init(void) {
     }
 }
 
+/**
+ * @brief Non-blocking Core 0 background feeder that tops off the SPSC FIFO.
+ */
 void patchbay_service(void) {
     if (stream_is_running() == 0U) {
         return;
@@ -489,14 +501,27 @@ void patchbay_service(void) {
     }
 }
 
+/**
+ * @brief Queries the currently active exclusive signal source mode.
+ * @return Active patchbay_mode_t enum.
+ */
 patchbay_mode_t patchbay_get_mode(void) {
     return pb_mode;
 }
 
+/**
+ * @brief Queries the currently configured output sample rate in Hz.
+ * @return Output sample rate in Hz.
+ */
 f32 patchbay_get_fs_out(void) {
     return pb_fs_out;
 }
 
+/**
+ * @brief Returns a read-only pointer to the loaded WFDB record info when in
+ *        PATCHBAY_MODE_RECORD, or NULL otherwise.
+ * @return Pointer to loaded wfdb_rec_info_t, or NULL.
+ */
 const wfdb_rec_info_t *patchbay_get_rec_info(void) {
     if (pb_mode != PATCHBAY_MODE_RECORD) {
         return NULL;
@@ -504,6 +529,13 @@ const wfdb_rec_info_t *patchbay_get_rec_info(void) {
     return &pb_rec_info;
 }
 
+/**
+ * @brief Switches to PATCHBAY_MODE_RECORD and assigns signals to boxes A..D.
+ *        Stops active playback and preserves per-box noise slots.
+ * @param dir_path Normalized directory path containing the record.
+ * @param rec      Parsed WFDB record metadata.
+ * @param box_sigs 4-element array of 1-based signal numbers (0 = None).
+ */
 void patchbay_load_record(const char *dir_path,
                           const wfdb_rec_info_t *rec,
                           const u8 box_sigs[PATCHBAY_NUM_BOXES]) {
@@ -538,6 +570,12 @@ void patchbay_load_record(const char *dir_path,
     pb_end_samp   = rec->nsamp;
 }
 
+/**
+ * @brief Assigns a DDS waveform config to the selected box bitmask (bits 0..3)
+ *        and switches to PATCHBAY_MODE_WAVEGEN if not already in it.
+ * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
+ * @param cfg      Waveform configuration to copy into selected boxes.
+ */
 void patchbay_set_wavegen(u8 box_mask, const wavegen_cfg_t *cfg) {
     if ((cfg == NULL) || ((box_mask & PATCHBAY_ALL_BOX_MASK) == 0U)) {
         return;
@@ -561,6 +599,12 @@ void patchbay_set_wavegen(u8 box_mask, const wavegen_cfg_t *cfg) {
     }
 }
 
+/**
+ * @brief Assigns an ECG simulator config to the selected box bitmask (0..3)
+ *        and switches to PATCHBAY_MODE_ECGSIM if not already in it.
+ * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
+ * @param cfg      ECG simulator configuration to copy into selected boxes.
+ */
 void patchbay_set_ecgsim(u8 box_mask, const ecgsim_cfg_t *cfg) {
     if ((cfg == NULL) || ((box_mask & PATCHBAY_ALL_BOX_MASK) == 0U)) {
         return;
@@ -585,6 +629,12 @@ void patchbay_set_ecgsim(u8 box_mask, const ecgsim_cfg_t *cfg) {
     }
 }
 
+/**
+ * @brief Assigns an additive noise config to the selected box bitmask (0..3).
+ *        Updates live on Core 1 without interrupting active playback.
+ * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
+ * @param cfg      Noise configuration to copy into selected boxes.
+ */
 void patchbay_set_noise(u8 box_mask, const noise_cfg_t *cfg) {
     if ((cfg == NULL) || ((box_mask & PATCHBAY_ALL_BOX_MASK) == 0U)) {
         return;
@@ -598,6 +648,11 @@ void patchbay_set_noise(u8 box_mask, const noise_cfg_t *cfg) {
     }
 }
 
+/**
+ * @brief Clears primary signal assignments on the selected box bitmask (0..3)
+ *        while leaving noise slots untouched. Stops active playback.
+ * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
+ */
 void patchbay_clear_signals(u8 box_mask) {
     u8 mask = (u8)(box_mask & PATCHBAY_ALL_BOX_MASK);
     if (mask == 0U) {
@@ -631,6 +686,11 @@ void patchbay_clear_signals(u8 box_mask) {
     }
 }
 
+/**
+ * @brief Clears additive noise assignments on the selected box bitmask (0..3)
+ *        while leaving primary signals untouched (live update if playing).
+ * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
+ */
 void patchbay_clear_noise(u8 box_mask) {
     u8 mask = (u8)(box_mask & PATCHBAY_ALL_BOX_MASK);
     if (mask == 0U) {
@@ -645,6 +705,9 @@ void patchbay_clear_noise(u8 box_mask) {
     }
 }
 
+/**
+ * @brief Stops playback and resets all signal slots, noise slots, and mode.
+ */
 void patchbay_clear_all(void) {
     patchbay_stop();
     pb_wipe_all_signals();
@@ -660,6 +723,16 @@ void patchbay_clear_all(void) {
     }
 }
 
+/**
+ * @brief Updates playback rate, interpolation mode, and/or record loop bounds.
+ * @param set_fs     Non-zero to update output sample rate to fs_out.
+ * @param fs_out     New output sample rate in Hz.
+ * @param set_interp Non-zero to update interpolation mode to interp.
+ * @param interp     New interpolation mode (ZOH or LINEAR).
+ * @param set_bounds Non-zero to update record loop sample bounds.
+ * @param start_samp Inclusive starting sample index.
+ * @param end_samp   Exclusive ending sample index.
+ */
 void patchbay_configure_play(u8 set_fs,
                              f32 fs_out,
                              u8 set_interp,
@@ -679,6 +752,10 @@ void patchbay_configure_play(u8 set_fs,
     }
 }
 
+/**
+ * @brief Validates patchbay state, pre-fills the SPSC FIFO, and starts Core 1.
+ * @return 1U if playback started successfully, 0U on error (message printed).
+ */
 u8 patchbay_play(void) {
     if (pb_has_any_content() == 0U) {
         PRINT_ERR("play: patchbay is empty (load a signal or noise first)");
@@ -778,15 +855,25 @@ u8 patchbay_play(void) {
     return 1U;
 }
 
+/**
+ * @brief Stops Core 1 playback and closes any open background WFDB files.
+ */
 void patchbay_stop(void) {
     stream_stop();
     wfdb_bg_close();
 }
 
+/**
+ * @brief Queries whether playback is currently active.
+ * @return 1U if playing, 0U if stopped.
+ */
 u8 patchbay_is_playing(void) {
     return stream_is_running();
 }
 
+/**
+ * @brief Prints formatted 7-bit ASCII patchbay status table (`status -p`).
+ */
 void patchbay_print_status(void) {
     const char *interp_str = (pb_interp == PATCHBAY_INTERP_LINEAR)
                              ? "LIN" : "ZOH";

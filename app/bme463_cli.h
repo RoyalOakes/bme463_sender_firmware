@@ -1,6 +1,11 @@
 /**
  * @file bme463_cli.h
  * @brief Command-line interface (CLI) and command history over USB CDC serial.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-04, UN-05
+ * - Requirements: SRS-RT-04, SRS-CLI-01, SRS-MEM-01..04, SRS-SAF-02
+ * - Architecture: ARCH-03
  */
 
 #ifndef BME463_CLI_H

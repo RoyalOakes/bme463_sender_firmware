@@ -1,6 +1,12 @@
 /**
  * @file bme463_cmd.h
  * @brief Command tokenization, table lookup, and handlers for BME463 CLI.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03, UN-04, UN-05
+ * - Requirements: SRS-RT-01, SRS-RT-04, SRS-SIG-01, SRS-SIG-05, SRS-SIG-06,
+ *                 SRS-CLI-02, SRS-CLI-03, SRS-MEM-03, SRS-MEM-04, SRS-SYS-02
+ * - Architecture: ARCH-04
  */
 
 #ifndef BME463_CMD_H

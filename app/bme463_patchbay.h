@@ -2,6 +2,12 @@
  * @file bme463_patchbay.h
  * @brief Core 0 exclusive source mode, 4-box routing (A..D), resampler,
  *        and Core 0 -> Core 1 FIFO feeder.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03
+ * - Requirements: SRS-RT-01, SRS-RT-04, SRS-SIG-01..05, SRS-SIG-07,
+ *                 SRS-SYS-02
+ * - Architecture: ARCH-08
  */
 
 #ifndef BME463_PATCHBAY_H

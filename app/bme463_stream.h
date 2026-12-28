@@ -1,6 +1,12 @@
 /**
  * @file bme463_stream.h
  * @brief Core 0<->Core 1 SPSC sample FIFO and Core 1 real-time output engine.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02, UN-03
+ * - Requirements: SRS-RT-01..03, SRS-IF-01, SRS-IF-03, SRS-IF-04,
+ *                 SRS-SIG-04, SRS-SAF-01
+ * - Architecture: ARCH-09
  */
 
 #ifndef BME463_STREAM_H

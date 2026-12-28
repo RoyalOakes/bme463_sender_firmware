@@ -1,6 +1,11 @@
 /**
  * @file bme463_wavegen.c
  * @brief Synthetic 12-bit DDS waveform generator and 360 Hz ECG simulator.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-02, UN-03
+ * - **SRS:** SRS-SIG-03, SRS-SIG-06, SRS-SAF-03
+ * - **Architecture:** ARCH-06
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -83,6 +88,8 @@ static const f32 ecgsim_tpl_pvc[ECGSIM_TPL_LEN] = {
 
 /**
  * @brief Clamps an integer to the 12-bit DAC code range [0, 4095].
+ * @param val Unclamped signed 32-bit sample code.
+ * @return Saturated 12-bit sample code in [0, WAVEGEN_MAX_CODE].
  */
 static i16 wavegen_clamp12(i32 val) {
     if (val < 0) {
@@ -96,6 +103,9 @@ static i16 wavegen_clamp12(i32 val) {
 
 /**
  * @brief Linearly interpolates a 163-point ECG template at fractional index.
+ * @param tpl Pointer to 163-element normalized template array.
+ * @param pos Fractional template index in [0.0f, 162.0f].
+ * @return Linearly interpolated normalized template amplitude in [0.0f, 1.0f].
  */
 static f32 ecgsim_sample_tpl(const f32 *tpl, f32 pos) {
     if (pos <= 0.0f) {
@@ -113,6 +123,8 @@ static f32 ecgsim_sample_tpl(const f32 *tpl, f32 pos) {
  * @brief Selects and schedules the next beat (Normal, PVC, or SKIP).
  *        Collision rule: if both PVC and SKIP trigger on the same beat,
  *        PVC executes first, followed by SKIP on the next beat.
+ * @param state Runtime ECG simulator state updated in place.
+ * @param cfg   Active ECG simulator configuration.
  */
 static void ecgsim_schedule_next_beat(ecgsim_state_t *state,
                                       const ecgsim_cfg_t *cfg) {
@@ -171,10 +183,18 @@ static void ecgsim_schedule_next_beat(ecgsim_state_t *state,
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes the synthetic waveform and ECG simulator subsystem.
+ */
 void wavegen_init(void) {
     /* Pure per-box state; initialized via wavegen/ecgsim reset helpers. */
 }
 
+/**
+ * @brief Returns a lowercase string name for a waveform shape.
+ * @param shape Waveform shape enum.
+ * @return Static null-terminated string name (e.g., "sine", "None").
+ */
 const char *wavegen_shape_name(wavegen_shape_t shape) {
     switch (shape) {
         case WAVEGEN_SHAPE_SINE:
@@ -188,6 +208,11 @@ const char *wavegen_shape_name(wavegen_shape_t shape) {
     }
 }
 
+/**
+ * @brief Populates a wavegen config struct with lab defaults.
+ * @param cfg   Destination configuration struct.
+ * @param shape Waveform shape to assign.
+ */
 void wavegen_cfg_set_defaults(wavegen_cfg_t *cfg, wavegen_shape_t shape) {
     if (cfg == NULL) {
         return;
@@ -201,6 +226,12 @@ void wavegen_cfg_set_defaults(wavegen_cfg_t *cfg, wavegen_shape_t shape) {
     cfg->duty_pct = WAVEGEN_DFT_DUTY_PCT;
 }
 
+/**
+ * @brief Resets runtime DDS oscillator state for a box at sample rate fs_out.
+ * @param state  Destination DDS runtime state.
+ * @param cfg    Active waveform configuration.
+ * @param fs_out Output sample rate in Hz.
+ */
 void wavegen_state_reset(wavegen_state_t *state,
                          const wavegen_cfg_t *cfg,
                          f32 fs_out) {
@@ -222,6 +253,12 @@ void wavegen_state_reset(wavegen_state_t *state,
     state->duty_frac = cfg->duty_pct * 0.01f;
 }
 
+/**
+ * @brief Advances the DDS oscillator by one tick and returns a 12-bit sample.
+ * @param state Active DDS runtime state.
+ * @param cfg   Active waveform configuration.
+ * @return 12-bit sample code clamped to [0, 4095].
+ */
 i16 wavegen_step(wavegen_state_t *state, const wavegen_cfg_t *cfg) {
     if ((state == NULL) || (cfg == NULL) ||
         (cfg->shape == WAVEGEN_SHAPE_NONE)) {
@@ -260,6 +297,10 @@ i16 wavegen_step(wavegen_state_t *state, const wavegen_cfg_t *cfg) {
     return wavegen_clamp12(code);
 }
 
+/**
+ * @brief Populates an ECG simulator config struct with lab defaults.
+ * @param cfg Destination ECG configuration struct.
+ */
 void ecgsim_cfg_set_defaults(ecgsim_cfg_t *cfg) {
     if (cfg == NULL) {
         return;
@@ -274,6 +315,12 @@ void ecgsim_cfg_set_defaults(ecgsim_cfg_t *cfg) {
     cfg->skip_period = 0U;
 }
 
+/**
+ * @brief Resets runtime ECG beat sequencer state at output rate fs_out.
+ * @param state  Destination ECG runtime state.
+ * @param cfg    Active ECG configuration.
+ * @param fs_out Output sample rate in Hz.
+ */
 void ecgsim_state_reset(ecgsim_state_t *state,
                         const ecgsim_cfg_t *cfg,
                         f32 fs_out) {
@@ -317,6 +364,13 @@ void ecgsim_state_reset(ecgsim_state_t *state,
     ecgsim_schedule_next_beat(state, cfg);
 }
 
+/**
+ * @brief Advances the ECG simulator by one sample and returns a 12-bit code.
+ * @param state   Active ECG runtime state.
+ * @param cfg     Active ECG configuration.
+ * @param out_ann Optional output annotation bitmask for this sample (or NULL).
+ * @return 12-bit sample code clamped to [0, 4095].
+ */
 i16 ecgsim_step(ecgsim_state_t *state,
                 const ecgsim_cfg_t *cfg,
                 u32 *out_ann) {

@@ -1,6 +1,11 @@
 /**
  * @file bme463_hw.h
  * @brief Board-level RP2350 pins, watchdog, and stack/memory safety guards.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-03, UN-05
+ * - Requirements: SRS-IF-02, SRS-SYS-02, SRS-SAF-01, SRS-SAF-02, SRS-SAF-03
+ * - Architecture: ARCH-01, ARCH-02
  */
 
 #ifndef BME463_HW_H

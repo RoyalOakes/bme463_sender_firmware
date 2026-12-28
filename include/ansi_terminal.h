@@ -1,6 +1,11 @@
 /**
  * @file ansi_terminal.h
  * @brief ANSI/VT100 escape sequences and color-coded terminal print wrappers.
+ *
+ * @par Traceability
+ * - User Needs: UN-04, UN-05
+ * - Requirements: SRS-CLI-01, SRS-CLI-03, SRS-SYS-02
+ * - Architecture: ARCH-03, ARCH-04
  */
 
 #ifndef ANSI_TERMINAL_H

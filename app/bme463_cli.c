@@ -1,6 +1,12 @@
 /**
  * @file bme463_cli.c
  * @brief Command-line interface (CLI), cursor editing, and circular history.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-01, UN-04, UN-05
+ * - **SRS:** SRS-RT-04, SRS-CLI-01, SRS-MEM-01, SRS-MEM-02, SRS-MEM-03,
+ *            SRS-MEM-04, SRS-SAF-02
+ * - **Architecture:** ARCH-03
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -801,6 +807,11 @@ static void cli_handle_printable(char c) {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Sets the prefix printed immediately before the "> " CLI prompt.
+ * @param prefix Null-terminated prefix string (e.g., "0:/mitbih"), or
+ *               NULL/"" to clear the prefix when unmounted.
+ */
 void cli_set_prompt_prefix(const char *prefix) {
     memset(cli_prompt_prefix, 0, sizeof(cli_prompt_prefix));
     if (prefix == NULL) {
@@ -815,11 +826,19 @@ void cli_set_prompt_prefix(const char *prefix) {
     cli_prompt_prefix[i] = '\0';
 }
 
+/**
+ * @brief Prints the prompt prefix and "> " CLI prompt, then flushes stdout.
+ */
 void cli_print_prompt(void) {
     printf("%s%s", cli_prompt_prefix, CLI_PROMPT);
     fflush(stdout);
 }
 
+/**
+ * @brief Initializes the CLI, loads the EEPROM history cache, waits for USB
+ *        terminal connection, and prints the initial prompt.
+ * @param wdt_reset Non-zero if the system rebooted due to a watchdog timeout.
+ */
 void cli_init(u8 wdt_reset) {
     _Static_assert(sizeof(cli_hist) == CAT24C256_TOTAL_BYTES,
                    "cli_hist size must equal CAT24C256_TOTAL_BYTES");
@@ -850,6 +869,10 @@ void cli_init(u8 wdt_reset) {
     cli_print_prompt();
 }
 
+/**
+ * @brief Scans all 512 RAM history cache slots and computes CRC/wear health.
+ * @param out_stats Non-NULL pointer populated with cache health metrics.
+ */
 void cli_get_cache_stats(cli_cache_stats_t *out_stats) {
     if (out_stats == NULL) {
         return;
@@ -889,6 +912,13 @@ void cli_get_cache_stats(cli_cache_stats_t *out_stats) {
     out_stats->health_pct    = health;
 }
 
+/**
+ * @brief Non-blocking poll of USB serial input for the CLI.
+ * @param out_cmd  Destination buffer receiving a completed command line.
+ * @param out_size Capacity of out_cmd in bytes (must be >= CLI_BUF_SIZE).
+ * @return 1U if Enter was pressed and out_cmd holds a null-terminated line,
+ *         0U otherwise.
+ */
 u8 cli_poll(char *out_cmd, u8 out_size) {
     if ((out_cmd == NULL) || (out_size < CLI_BUF_SIZE)) {
         return 0U;

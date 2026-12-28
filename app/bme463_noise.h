@@ -2,6 +2,11 @@
  * @file bme463_noise.h
  * @brief Per-box additive noise generators (sixty, white, Perlin, pink,
  *        impulse).
+ *
+ * @par Traceability
+ * - User Needs: UN-02, UN-03
+ * - Requirements: SRS-SIG-04, SRS-SAF-03
+ * - Architecture: ARCH-07
  */
 
 #ifndef BME463_NOISE_H

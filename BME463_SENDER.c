@@ -1,6 +1,11 @@
 /**
  * @file BME463_SENDER.c
  * @brief Main application entry point for BME463_SENDER on RP2350.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-03, UN-04, UN-05
+ * - Requirements: SRS-RT-04, SRS-SYS-01, SRS-SAF-01, SRS-SAF-02, SRS-SAF-03
+ * - Architecture: ARCH-01, ARCH-02, ARCH-03, ARCH-08, ARCH-09, ARCH-12
  */
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -1,6 +1,11 @@
 /**
  * @file cat24c256.h
  * @brief Driver interface for the CAT24C256 256-Kbit (32 KB) I2C EEPROM.
+ *
+ * @par Traceability
+ * - User Needs: UN-04, UN-05
+ * - Requirements: SRS-MEM-01, SRS-MEM-02, SRS-MEM-03, SRS-MEM-04
+ * - Architecture: ARCH-03
  */
 
 #ifndef BME463_CAT24C256_H

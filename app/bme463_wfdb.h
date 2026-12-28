@@ -1,6 +1,12 @@
 /**
  * @file bme463_wfdb.h
  * @brief PhysioNet WFDB header parser, sample decoder, and ANNOTATORS helpers.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-02
+ * - Requirements: SRS-SIG-01, SRS-SIG-05, SRS-SIG-06, SRS-SIG-07,
+ *                 SRS-SAF-01, SRS-SAF-03
+ * - Architecture: ARCH-05
  */
 
 #ifndef BME463_WFDB_H

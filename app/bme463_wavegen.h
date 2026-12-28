@@ -1,6 +1,11 @@
 /**
  * @file bme463_wavegen.h
  * @brief Synthetic 12-bit signal generators (wavegen DDS and ECG simulator).
+ *
+ * @par Traceability
+ * - User Needs: UN-02, UN-03
+ * - Requirements: SRS-SIG-03, SRS-SIG-06, SRS-SAF-03
+ * - Architecture: ARCH-06
  */
 
 #ifndef BME463_WAVEGEN_H

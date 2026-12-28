@@ -1,6 +1,11 @@
 /**
  * @file mcp4728t.h
  * @brief Driver interface for the MCP4728T quad 12-bit I2C DAC (3.3 V Vdd).
+ *
+ * @par Traceability
+ * - User Needs: UN-03, UN-05
+ * - Requirements: SRS-RT-02, SRS-IF-03, SRS-IF-04, SRS-IF-05
+ * - Architecture: ARCH-11
  */
 
 #ifndef BME463_MCP4728T_H

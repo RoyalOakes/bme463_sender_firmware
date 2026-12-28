@@ -1,6 +1,11 @@
 /**
  * @file bme463_noise.c
  * @brief Real-time per-box additive noise generators for Core 1 streaming.
+ *
+ * @par Traceability
+ * - **User Needs:** UN-02, UN-03
+ * - **SRS:** SRS-SIG-04, SRS-SAF-03
+ * - **Architecture:** ARCH-07
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -28,6 +33,8 @@
 
 /**
  * @brief Steps Xorshift32 PRNG and returns uniform u32.
+ * @param rng Non-NULL PRNG state word updated in place.
+ * @return Pseudo-random unsigned 32-bit integer.
  */
 static u32 noise_xorshift32(u32 *rng) {
     u32 x = *rng;
@@ -43,6 +50,8 @@ static u32 noise_xorshift32(u32 *rng) {
 
 /**
  * @brief Draws a uniform float in [0.0f, 1.0f).
+ * @param rng Non-NULL PRNG state word updated in place.
+ * @return Uniform pseudo-random float in [0.0f, 1.0f).
  */
 static f32 noise_rand_u01(u32 *rng) {
     u32 r = noise_xorshift32(rng);
@@ -51,6 +60,8 @@ static f32 noise_rand_u01(u32 *rng) {
 
 /**
  * @brief Draws a uniform bipolar float in [-1.0f, +1.0f].
+ * @param rng Non-NULL PRNG state word updated in place.
+ * @return Uniform bipolar pseudo-random float in [-1.0f, +1.0f].
  */
 static f32 noise_rand_bipolar(u32 *rng) {
     u32 r = noise_xorshift32(rng);
@@ -59,6 +70,9 @@ static f32 noise_rand_bipolar(u32 *rng) {
 
 /**
  * @brief Deterministic 1D lattice gradient in [-1.0f, +1.0f] for Perlin noise.
+ * @param lattice_x Integer 1D lattice coordinate.
+ * @param seed      Per-octave hash seed.
+ * @return Deterministic gradient scalar in [-1.0f, +1.0f].
  */
 static f32 noise_perlin_grad(u32 lattice_x, u32 seed) {
     u32 h = lattice_x ^ seed;
@@ -72,6 +86,9 @@ static f32 noise_perlin_grad(u32 lattice_x, u32 seed) {
 
 /**
  * @brief Evaluates 1D gradient Perlin octave in [-1.0f, +1.0f].
+ * @param x    Continuous 1D phase coordinate.
+ * @param seed Per-octave hash seed.
+ * @return Interpolated 1D Perlin octave value in [-1.0f, +1.0f].
  */
 static f32 noise_perlin_1d(f32 x, u32 seed) {
     f32 xi = floorf(x);
@@ -99,10 +116,18 @@ static f32 noise_perlin_1d(f32 x, u32 seed) {
 // PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Initializes the noise synthesis subsystem.
+ */
 void noise_init(void) {
     /* Per-box state structs live inside bme463_stream. */
 }
 
+/**
+ * @brief Returns a canonical lowercase string name for a noise type.
+ * @param type Noise generator type enum.
+ * @return Static null-terminated string name (e.g., "perlin", "None").
+ */
 const char *noise_type_name(noise_type_t type) {
     switch (type) {
         case NOISE_TYPE_SIXTY:
@@ -120,6 +145,11 @@ const char *noise_type_name(noise_type_t type) {
     }
 }
 
+/**
+ * @brief Populates a noise configuration struct with safe defaults.
+ * @param cfg  Destination config struct.
+ * @param type Noise type to assign and initialize defaults for.
+ */
 void noise_cfg_set_defaults(noise_cfg_t *cfg, noise_type_t type) {
     if (cfg == NULL) {
         return;
@@ -156,6 +186,13 @@ void noise_cfg_set_defaults(noise_cfg_t *cfg, noise_type_t type) {
     }
 }
 
+/**
+ * @brief Resets runtime noise generator state for a box at sample rate fs_out.
+ * @param state   Destination runtime state struct.
+ * @param cfg     Active noise configuration for this box.
+ * @param fs_out  Active output sample rate in Hz.
+ * @param box_idx Box index (0..3) used to diversify PRNG seeds across boxes.
+ */
 void noise_state_reset(noise_state_t *state,
                        const noise_cfg_t *cfg,
                        f32 fs_out,
@@ -221,6 +258,13 @@ void noise_state_reset(noise_state_t *state,
     }
 }
 
+/**
+ * @brief Generates the next additive signed noise offset in raw signal counts.
+ * @param state             Active runtime noise state for this box.
+ * @param cfg               Active noise configuration for this box.
+ * @param full_scale_counts Full-scale span of the box's signal (e.g., 4096).
+ * @return Signed integer delta to add to the box's raw sample.
+ */
 i32 noise_step(noise_state_t *state,
                const noise_cfg_t *cfg,
                u32 full_scale_counts) {

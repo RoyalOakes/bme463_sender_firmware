@@ -1,6 +1,11 @@
 /**
  * @file cust_types.h
  * @brief Fixed-width integer and IEEE-754 floating-point shorthand typedefs.
+ *
+ * @par Traceability
+ * - User Needs: UN-05
+ * - Requirements: SRS-SAF-03
+ * - Architecture: ARCH-01
  */
 
 #ifndef CUST_TYPES_H

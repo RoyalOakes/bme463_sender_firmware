@@ -2,6 +2,11 @@
  * @file bme463_hw.c
  * @brief Board-level hardware init, Cortex-M33 MSPLIM guards, stack painting,
  *        stack-protector handler, and hardware watchdog helpers.
+ *
+ * @par Traceability
+ * - User Needs: UN-01, UN-03, UN-05
+ * - Requirements: SRS-IF-02, SRS-SYS-02, SRS-SAF-01, SRS-SAF-02, SRS-SAF-03
+ * - Architecture: ARCH-01, ARCH-02
  */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -165,6 +170,9 @@ __attribute__((weak, noreturn)) void __stack_chk_fail(void) {
     }
 }
 
+/**
+ * @brief Paints Core 0 unused stack words and arms Core 0 Cortex-M33 MSPLIM.
+ */
 void bme463_hw_guard_core0_stack(void) {
     u32 bottom = (u32)(uintptr_t)__StackBottom;
     u32 top    = (u32)(uintptr_t)__StackTop;
@@ -172,6 +180,9 @@ void bme463_hw_guard_core0_stack(void) {
     hw_write_msplim(bottom);
 }
 
+/**
+ * @brief Paints Core 1 unused stack words and arms Core 1 Cortex-M33 MSPLIM.
+ */
 void bme463_hw_guard_core1_stack(void) {
     u32 bottom = (u32)(uintptr_t)__StackOneBottom;
     u32 top    = (u32)(uintptr_t)__StackOneTop;
@@ -183,6 +194,9 @@ void bme463_hw_guard_core1_stack(void) {
     __dmb();
 }
 
+/**
+ * @brief Initializes board-level hardware peripheral drivers.
+ */
 void bme463_hw_init(void) {
     status_leds_init();
     cat24c256_init();
@@ -190,18 +204,32 @@ void bme463_hw_init(void) {
     slave_spi_init();
 }
 
+/**
+ * @brief Checks if the chip just rebooted due to a hardware watchdog timeout.
+ * @return 1U if the watchdog intervened, 0U on normal power-on/flash boot.
+ */
 u8 bme463_hw_watchdog_intervened(void) {
     return watchdog_enable_caused_reboot() ? 1U : 0U;
 }
 
+/**
+ * @brief Enables the 10-second hardware watchdog (paused during SWD debug).
+ */
 void bme463_hw_watchdog_start(void) {
     watchdog_enable(HW_WATCHDOG_TIMEOUT_MS, true);
 }
 
+/**
+ * @brief Feeds/reloads the hardware watchdog timer from the main superloop.
+ */
 void bme463_hw_watchdog_kick(void) {
     watchdog_update();
 }
 
+/**
+ * @brief Populates flash, static SRAM, stack high-water, and MSPLIM stats.
+ * @param out_stats Destination telemetry struct.
+ */
 void bme463_hw_get_mem_stats(hw_mem_stats_t *out_stats) {
     if (out_stats == NULL) {
         return;

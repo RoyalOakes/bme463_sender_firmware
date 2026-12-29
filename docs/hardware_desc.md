@@ -32,14 +32,14 @@ All board-level pin assignments are centralized in [`drivers/bme463_hw.h`](../dr
 | `GP5` | SIO Output | Out | Active-High | `CAT24C256` Write Protect (`WP`) | Reserved (Stubbed) |
 | `GP6` | `I2C1 SDA` | Bi-Dir | Open-Drain | `CAT24C256` Serial Data (`0x50`) | Reserved (Mocked) |
 | `GP7` | `I2C1 SCL` | Out | Open-Drain | `CAT24C256` Serial Clock (`400 kHz`) | Reserved (Mocked) |
-| `GP10` | SIO Output | Out | **Active-Low** | `MCP4728T` Synchronous Latch (`LDACn`) | Reserved (Stubbed) |
+| `GP10` | SIO Output | Out | **Active-Low** | `MCP4728T` Synchronous Latch (`LDACn`) | **Implemented** |
 | `GP11` | SIO Input | In | Active-Low | microSD Socket Card Detect (`CD`) | Reserved (Disabled) |
 | `GP12` | `SPI1 RX` (`MISO`) | In | Push-Pull | microSD `DAT0 / MISO` (pull-up required) | **Implemented** |
 | `GP13` | SIO Output (`CSn`) | Out | **Active-Low** | microSD `DAT3 / CS` | **Implemented** |
 | `GP14` | `SPI1 SCK` | Out | Push-Pull | microSD `CLK / SCLK` (`12.5 MHz`) | **Implemented** |
 | `GP15` | `SPI1 TX` (`MOSI`) | Out | Push-Pull | microSD `CMD / MOSI` | **Implemented** |
-| `GP16` | `I2C0 SDA` | Bi-Dir | Open-Drain | `MCP4728T` Serial Data (`0x60`) | Reserved (Stubbed) |
-| `GP17` | `I2C0 SCL` | Out | Open-Drain | `MCP4728T` Serial Clock (`400 kHz`) | Reserved (Stubbed) |
+| `GP16` | `I2C0 SDA` | Bi-Dir | Open-Drain | `MCP4728T` Serial Data (`0x60`) | **Implemented** |
+| `GP17` | `I2C0 SCL` | Out | Open-Drain | `MCP4728T` Serial Clock (`400 kHz`) | **Implemented** |
 | `GP18` | `SPI0 SCK` / PIO | Out | Push-Pull | To RECEIVER Pico `SPI SCK` (`4.0 MHz`) | Reserved (Stubbed) |
 | `GP19` | `SPI0 TX` / PIO | Out | Push-Pull | To RECEIVER Pico `SPI MOSI` | Reserved (Stubbed) |
 | `GP20` | `SPI0 RX` / PIO | In | Push-Pull | From RECEIVER Pico `SPI MISO` | Reserved (Stubbed) |
@@ -80,17 +80,17 @@ All board-level pin assignments are centralized in [`drivers/bme463_hw.h`](../dr
 > * **Exact Loop Window Capture (`ANN_BIT_LOOP_START`, Bit `31` = `0x80000000`):** In PhysioNet mode, `Bit 31` is broadcast across all 4 `ann[0..3]` masks on the first sample of Pass 1 and on the first sample of every subsequent loop wrap-around, allowing the RECEIVER to start recording on the first `ANN_BIT_LOOP_START` pulse and stop cleanly on the next.
 
 ### 3.3 Quad 12-Bit Analog Output (`MCP4728T` on `I2C0` — `GP10, GP16..GP17`)
-* **I2C Address & Speed:** 7-bit address `0x60`, `400 kHz` Fast Mode (`I2C0`).
-* **Reference & Transfer Function:** Configured for external `Vdd = 3.300 V` reference (`Vref = Vdd`, `Gain = 1x`), giving `4096` codes (`0..4095`) at **`0.8057 mV / LSB`**:
+* **I2C Address, Speed, & Bounded Timeout:** 7-bit address `0x60`, `400 kHz` Fast Mode (`I2C0`) with a bounded `600 us` per-transaction timeout (`i2c_write_timeout_us`) so a disconnected bus never stalls Core 0 or Core 1.
+* **Volatile Reference & Self-Healing Init:** At boot (and automatically upon bus recovery if the DAC powers up after the MCU), the driver issues volatile `Write Vref` (`0x80` $\rightarrow$ `Vref = Vdd` for Ch A..D) and volatile `Write Gain` (`0xC0` $\rightarrow$ `Gain = 1x` for Ch A..D) without writing to the DAC's internal EEPROM, then parks all 4 channels at `2048` (`1.650 V`). This gives `4096` codes (`0..4095`) at **`0.8057 mV / LSB`**:
   $$V_{\text{out}}(c) = 3.300\text{ V} \times \frac{\text{clamp}_{[0,\,4095]}(c)}{4096}$$
 * **Universal Raw-to-DAC Scaling (Core 1 `stream_scale_to_dac12`):**
   $$c_{\text{DAC}} = \text{clamp}_{[0,\,4095]}\!\left(2048 + \left\lfloor\frac{(\text{sample} - \text{adc\_zero}) \times 2048}{2^{\text{adc\_res} - 1}}\right\rfloor\right)$$
   * Synthetic `wavegen` / `ecgsim` and empty boxes use `adc_zero = 2048, adc_res = 12`, mapping `[0..4095]` 1:1 with mid-scale `2048` (`1.650 V`).
   * PhysioNet signals use each channel's `.hea` `adc_zero` and `adc_res` (`8..16` bits), centering baseline at `1.650 V` and saturating cleanly at `0` (`0.000 V`) and `4095` (`3.299 V`) without integer wrap-around.
 * **`<= 100 us` SPI-to-DAC Synchronization Protocol (`LDACn` Pre-Load):**
-  1. Because a 9-byte `MCP4728T` Fast-Write takes `~208 us` at `400 kHz`, Core 1 holds `LDACn` (`GP10`) **HIGH** and writes all 4 DAC input registers over `I2C0` *before* starting the `SPI0` packet (DAC analog outputs remain latched at sample $n - 1$).
+  1. Because a 9-byte `MCP4728T` Fast-Write (`1` address byte + `8` payload bytes) takes `~210 us` at `400 kHz`, Core 1 holds `LDACn` (`GP10`) **HIGH** and writes all 4 DAC input registers over `I2C0` *before* starting the `SPI0` packet (DAC analog outputs remain latched at sample $n - 1$).
   2. Core 1 transmits the 28-byte `SPI0` packet (`56 us` at `4 MHz`).
-  3. Immediately upon `SPI0 CSn` rising edge, Core 1 pulses `LDACn` (`GP10`) **LOW** (`>= 100 ns`), updating all 4 analog channels simultaneously within **`< 5 us`** of digital packet completion.
+  3. Immediately upon `SPI0 CSn` rising edge, Core 1 pulses `LDACn` (`GP10`) **LOW** for `1 us` (`>= 100 ns` `t_LDAC` minimum), updating all 4 analog channels simultaneously within **`< 5 us`** of digital packet completion.
 
 ### 3.4 Command History EEPROM (`CAT24C256` on `I2C1` — `GP5..GP7`)
 * **Geometry & Endurance:** `32,768 B` organized as **`512 pages x 64 bytes/page`**, `1,000,000` program/erase cycles per page (`5.12 x 10^8` total circular command write budget).

@@ -1634,11 +1634,14 @@ static void cmd_handle_recload(u8 argc, char *argv[]) {
     if (cmd_has_help_flag(argc, argv) != 0U) {
         printf("Usage: recload [-h] [-a <sig>] [-b <sig>] [-c <sig>] "
                "[-d <sig>] <record>\r\n"
-               "  Loads a <=16-bit WFDB record into the 4-box patchbay.\r\n"
-               "  With no box flags, assigns signals 1..min(nsig,4) "
-               "to A..D.\r\n"
-               "  -h         Display this help message.\r\n"
-               "  -a..-d <N> Route 1-based signal N (1..16) to box A..D.\r\n");
+               "  Loads a <=16-bit PhysioNet WFDB record into patchbay "
+               "box(es).\r\n"
+               "  -h          Display this help message.\r\n"
+               "  -a <sig>    Route signal 1..16 to box A "
+               "(default: auto 1..4).\r\n"
+               "  -b <sig>    Route signal 1..16 to box B.\r\n"
+               "  -c <sig>    Route signal 1..16 to box C.\r\n"
+               "  -d <sig>    Route signal 1..16 to box D.\r\n");
         return;
     }
 
@@ -1753,14 +1756,16 @@ static void cmd_handle_ecgsim(u8 argc, char *argv[]) {
     if (cmd_has_help_flag(argc, argv) != 0U) {
         printf("Usage: ecgsim [-h] [-b <boxes>] [-R <bpm>] [-A <pct>] "
                "[-P <num>] [-S <num>]\r\n"
-               "  Loads the 12-bit simulated ECG into selected box(es).\r\n"
+               "  Loads the 12-bit simulated ECG into selected patchbay "
+               "box(es).\r\n"
                "  -h          Display this help message.\r\n"
                "  -b <boxes>  Target boxes, e.g. A or A,B (default: A).\r\n"
                "  -R <bpm>    Heart rate in BPM, 20..240 (default: 60).\r\n"
-               "  -A <pct>    Peak-to-peak amplitude %% (default: 30).\r\n"
-               "  -P <num>    Insert PVC every <num> normal beats "
+               "  -A <pct>    Peak-to-peak amplitude %%, 0..100 "
+               "(default: 30).\r\n"
+               "  -P <num>    PVC every <num> normal beats, 0..1000 "
                "(0 = all).\r\n"
-               "  -S <num>    Skip beat every <num> normal beats "
+               "  -S <num>    Skip every <num> normal beats, 0..1000 "
                "(0 = all).\r\n");
         return;
     }
@@ -1857,10 +1862,11 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]) {
                "  Loads a 12-bit waveform into selected patchbay box(es).\r\n"
                "  -h          Display this help message.\r\n"
                "  -b <boxes>  Target boxes, e.g. A or A,B (default: A).\r\n"
-               "  -A <pct>    Peak-to-peak amplitude %% (default: 100).\r\n"
+               "  -A <pct>    Peak-to-peak amplitude %%, 0..100 "
+               "(default: 100).\r\n"
                "  -F <Hz>     Frequency in Hz, >0..10000 (default: 1.0).\r\n"
                "  -O <pct>    DC center offset %%, 0..100 (default: 50).\r\n"
-               "  -P <deg>    Initial phase, 0..360 deg (default: 0).\r\n"
+               "  -P <deg>    Initial phase in deg, 0..360 (default: 0).\r\n"
                "  -D <pct>    Square duty cycle %%, 1..99 (default: 50).\r\n");
         return;
     }
@@ -1996,15 +2002,43 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]) {
 static void cmd_handle_noise(u8 argc, char *argv[]) {
     if (cmd_has_help_flag(argc, argv) != 0U) {
         printf("Usage: noise [-h] [-b <boxes>] [options] <type>\r\n"
-               "  Assigns additive noise to selected box(es) (default: A).\r\n"
-               "  Types & contextual options (-A is peak-to-peak %% FS):\r\n"
-               "    sixty (60hz)      : -A <0..100=10>\r\n"
-               "    white (emg)       : -A <0..100=10>\r\n"
-               "    perlin (baseline) : -A <20> -F <Hz=0.25> -N <1..6=3>\r\n"
-               "                        -L <lac=2.0> -P <0..1=0.5>\r\n"
-               "    pink              : -A <10> -N <1..8=5> -E <0..2=1.0>\r\n"
-               "    impulse           : -A <50> -F <Hz=1.0> "
-               "-W <1..100=1>\r\n");
+               "  Assigns additive noise to selected patchbay box(es).\r\n"
+               "  -h          Display this help message.\r\n"
+               "  -b <boxes>  Target boxes, e.g. A or A,B (default: A).\r\n");
+        printf("  Types & contextual options (-A is peak-to-peak %% FS):\r\n"
+               "    sixty (60hz)      : 60 Hz AC powerline interference.\r\n"
+               "      -A <pct>  Peak-to-peak amplitude %%, 0..100 "
+               "(default: 10).\r\n"
+               "    white (emg)       : Muscle (EMG) & broadband thermal "
+               "noise.\r\n"
+               "      -A <pct>  Peak-to-peak amplitude %%, 0..100 "
+               "(default: 10).\r\n");
+        printf("    perlin (baseline) : Baseline wander, respiration, "
+               "slow motion.\r\n"
+               "      -A <pct>  Peak-to-peak amplitude %%, 0..100 "
+               "(default: 20).\r\n"
+               "      -F <Hz>   Base frequency in Hz, >0..1000 "
+               "(default: 0.25).\r\n"
+               "      -N <num>  Number of octaves, 1..6 (default: 3).\r\n"
+               "      -L <num>  Lacunarity freq multiplier, >0..16 "
+               "(default: 2.0).\r\n"
+               "      -P <num>  Octave amp persistence, 0..1 "
+               "(default: 0.5).\r\n");
+        printf("    pink              : 1/f^E electrode & contact flicker "
+               "noise.\r\n"
+               "      -A <pct>  Peak-to-peak amplitude %%, 0..100 "
+               "(default: 10).\r\n"
+               "      -N <num>  Number of octaves, 1..8 (default: 5).\r\n"
+               "      -E <num>  Spectral exponent E, 0..2 "
+               "(default: 1.0).\r\n"
+               "    impulse           : Salt-and-pepper electrode spike "
+               "noise.\r\n"
+               "      -A <pct>  Peak-to-peak amplitude %%, 0..100 "
+               "(default: 50).\r\n"
+               "      -F <Hz>   Mean event rate in Hz, >0..1000 "
+               "(default: 1.0).\r\n"
+               "      -W <num>  Pulse width in samples, 1..100 "
+               "(default: 1).\r\n");
         return;
     }
 

@@ -117,7 +117,7 @@ sequenceDiagram
 | **`ARCH-08`** | `app/bme463_patchbay.c/h` | Exclusive source state machine, persistent noise slots, Core 0 `ZOH`/`LIN` resampler with impulse-OR / state-hold annotation rules, and rate-scaled FIFO producer (`<= 4.1 s` depth). |
 | **`ARCH-09`** | `app/bme463_stream.c/h` | Lock-free 4096-frame (`96 KB`) Core 0 $\rightarrow$ Core 1 SPSC ring buffer (`__dmb()` barriers), spinlock-guarded live noise updates, and Core 1 Q32.32 microsecond deadline loop. |
 | **`ARCH-10`** | `drivers/slave_spi.c/h` | Packed 28-byte little-endian `slave_spi_packet_t` serializer (`0xA55A` sync + `4 x i16` + `4 x u32` + `CRC-16/CCITT-FALSE`) and `4 MHz` `SPI0` Mode 0 TX hook. |
-| **`ARCH-11`** | `drivers/mcp4728t.c/h` | Split `mcp4728t_preload_frame()` (`I2C0` write with `LDACn = HIGH`) and `mcp4728t_latch()` (`GP10` pulse immediately post-`SPI0`) ensuring `< 5 us` analog/digital skew. |
+| **`ARCH-11`** | `drivers/mcp4728t.c/h` | `400 kHz` `I2C0` (`0x60`) DAC driver with volatile `Vref=Vdd` (`0x80`) / `Gain=1x` (`0xC0`) self-healing config, bounded `600 us` timeout, split `mcp4728t_preload_frame()` (`LDACn = HIGH` Fast-Write), and `1 us` `mcp4728t_latch()` (`GP10`) post-`SPI0` pulse (`< 5 us` skew). |
 | **`ARCH-12`** | `drivers/status_leds.c/h` | Non-blocking Core 0 LED state machine driving `GP2` (`0.5 Hz` play blink), `GP4` (off), and `GP0` (active-low red disconnect blink / fatal solid), while FatFs drives `GP25`. |
 
 ---

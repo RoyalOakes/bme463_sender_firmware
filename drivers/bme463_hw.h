@@ -27,6 +27,11 @@
 #define HW_PIN_SD_SCK         14U /* GP14 -> SPI1 SCK -> SD card CLK/SCLK  */
 #define HW_PIN_SD_MOSI        15U /* GP15 -> SPI1 TX  -> SD card CMD/MOSI  */
 
+/* MCP4728T Quad 12-Bit DAC (I2C0) */
+#define HW_PIN_DAC_LDAC_N     10U /* GP10 -> Active-low latch for MCP4728T */
+#define HW_PIN_DAC_SDA        16U /* GP16 -> MCP4728 I2C SDA               */
+#define HW_PIN_DAC_SCL        17U /* GP17 -> MCP4728 I2C SCL               */
+
 /* On-Board Status Indicator */
 #define HW_PIN_LED_ONBOARD    25U /* GP25 -> Pico 2 on-board LED           */
 
@@ -43,11 +48,6 @@
 #define HW_PIN_EEPROM_WP      5U  /* GP5  -> CAT24C256 write protect       */
 #define HW_PIN_EEPROM_SDA     6U  /* GP6  -> CAT24C256 I2C SDA             */
 #define HW_PIN_EEPROM_SCL     7U  /* GP7  -> CAT24C256 I2C SCL             */
-
-/* MCP4728T Quad 12-Bit DAC (I2C0) */
-#define HW_PIN_DAC_LDAC_N     10U /* GP10 -> Active-low latch for MCP4728T */
-#define HW_PIN_DAC_SDA        16U /* GP16 -> MCP4728 I2C SDA               */
-#define HW_PIN_DAC_SCL        17U /* GP17 -> MCP4728 I2C SCL               */
 
 /* microSD Card Detect (reserved, not yet wired/enabled) */
 #define HW_PIN_SD_CD          11U /* GP11 -> SD card CD card detect        */

@@ -34,7 +34,7 @@ BME463_SENDER/
 |   |-- bme463_hw.c/h        # Pin map, Cortex-M33 MSPLIM stack guards, paint, & watchdog
 |   |-- hw_config.c          # FatFs SPI1 single-socket microSD hardware descriptor
 |   |-- cat24c256.c/h        # CAT24C256 32 KB (512 x 64 B) I2C1 EEPROM driver (mocked 0xFF)
-|   |-- mcp4728t.c/h         # MCP4728T quad 12-bit I2C0 DAC + GP10 LDACn driver (stub)
+|   |-- mcp4728t.c/h         # MCP4728T quad 12-bit I2C0 DAC + GP10 LDACn driver
 |   |-- slave_spi.c/h        # 28-byte CRC-16 packetizer & 4 MHz SPI0 TX hook (stub)
 |   `-- status_leds.c/h      # Discrete status/error LED state machine (GP0, GP2, GP4)
 |-- app/                     # Hardware-agnostic application & DSP layer (bme463_app)

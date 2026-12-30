@@ -510,6 +510,25 @@ patchbay_mode_t patchbay_get_mode(void) {
 }
 
 /**
+ * @brief Returns an uppercase label for a patchbay mode (e.g., "WAVEGEN").
+ * @param mode Patchbay mode enum value.
+ * @return Static null-terminated uppercase mode string.
+ */
+const char *patchbay_mode_name(patchbay_mode_t mode) {
+    switch (mode) {
+        case PATCHBAY_MODE_RECORD:
+            return "PHYSIONET";
+        case PATCHBAY_MODE_WAVEGEN:
+            return "WAVEGEN";
+        case PATCHBAY_MODE_ECGSIM:
+            return "ECGSIM";
+        case PATCHBAY_MODE_NONE:
+        default:
+            return "NONE";
+    }
+}
+
+/**
  * @brief Queries the currently configured output sample rate in Hz.
  * @return Output sample rate in Hz.
  */
@@ -573,6 +592,7 @@ void patchbay_load_record(const char *dir_path,
 /**
  * @brief Assigns a DDS waveform config to the selected box bitmask (bits 0..3)
  *        and switches to PATCHBAY_MODE_WAVEGEN if not already in it.
+ *        Same-mode edits hot-restart active playback; mode changes halt it.
  * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
  * @param cfg      Waveform configuration to copy into selected boxes.
  */
@@ -581,15 +601,26 @@ void patchbay_set_wavegen(u8 box_mask, const wavegen_cfg_t *cfg) {
         return;
     }
 
-    patchbay_stop();
-
     if (pb_mode != PATCHBAY_MODE_WAVEGEN) {
+        patchbay_stop();
         pb_wipe_all_signals();
         pb_mode       = PATCHBAY_MODE_WAVEGEN;
         pb_fs_out     = WAVEGEN_DFT_FS_HZ;
         pb_interp     = PATCHBAY_INTERP_ZOH;
         pb_start_samp = 0U;
         pb_end_samp   = 0U;
+
+        for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
+            if ((box_mask & (u8)(1U << b)) != 0U) {
+                pb_wave_cfg[b] = *cfg;
+            }
+        }
+        return;
+    }
+
+    u8 was_playing = patchbay_is_playing();
+    if (was_playing != 0U) {
+        stream_pause();
     }
 
     for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
@@ -597,11 +628,16 @@ void patchbay_set_wavegen(u8 box_mask, const wavegen_cfg_t *cfg) {
             pb_wave_cfg[b] = *cfg;
         }
     }
+
+    if (was_playing != 0U) {
+        (void)patchbay_play();
+    }
 }
 
 /**
  * @brief Assigns an ECG simulator config to the selected box bitmask (0..3)
  *        and switches to PATCHBAY_MODE_ECGSIM if not already in it.
+ *        Same-mode edits hot-restart active playback; mode changes halt it.
  * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
  * @param cfg      ECG simulator configuration to copy into selected boxes.
  */
@@ -610,15 +646,27 @@ void patchbay_set_ecgsim(u8 box_mask, const ecgsim_cfg_t *cfg) {
         return;
     }
 
-    patchbay_stop();
-
     if (pb_mode != PATCHBAY_MODE_ECGSIM) {
+        patchbay_stop();
         pb_wipe_all_signals();
         pb_mode       = PATCHBAY_MODE_ECGSIM;
         pb_fs_out     = ECGSIM_NATIVE_FS_HZ;
         pb_interp     = PATCHBAY_INTERP_ZOH;
         pb_start_samp = 0U;
         pb_end_samp   = 0U;
+
+        for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
+            if ((box_mask & (u8)(1U << b)) != 0U) {
+                pb_ecg_cfg[b] = *cfg;
+                pb_ecg_cfg[b].enabled = 1U;
+            }
+        }
+        return;
+    }
+
+    u8 was_playing = patchbay_is_playing();
+    if (was_playing != 0U) {
+        stream_pause();
     }
 
     for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
@@ -626,6 +674,10 @@ void patchbay_set_ecgsim(u8 box_mask, const ecgsim_cfg_t *cfg) {
             pb_ecg_cfg[b] = *cfg;
             pb_ecg_cfg[b].enabled = 1U;
         }
+    }
+
+    if (was_playing != 0U) {
+        (void)patchbay_play();
     }
 }
 
@@ -650,7 +702,8 @@ void patchbay_set_noise(u8 box_mask, const noise_cfg_t *cfg) {
 
 /**
  * @brief Clears primary signal assignments on the selected box bitmask (0..3)
- *        while leaving noise slots untouched. Stops active playback.
+ *        while leaving noise slots untouched. Keeps playback rolling and mode
+ *        unchanged unless all signal and noise slots become empty.
  * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
  */
 void patchbay_clear_signals(u8 box_mask) {
@@ -659,7 +712,11 @@ void patchbay_clear_signals(u8 box_mask) {
         return;
     }
 
-    patchbay_stop();
+    u8 was_playing = patchbay_is_playing();
+    if (was_playing != 0U) {
+        stream_pause();
+        wfdb_bg_close();
+    }
 
     for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
         if ((mask & (u8)(1U << b)) != 0U) {
@@ -670,25 +727,26 @@ void patchbay_clear_signals(u8 box_mask) {
         }
     }
 
-    u8 any_sig = 0U;
-    for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
-        if (pb_box_has_signal(b) != 0U) {
-            any_sig = 1U;
-            break;
-        }
-    }
-
-    if (any_sig == 0U) {
+    if (pb_has_any_content() == 0U) {
+        patchbay_stop();
         pb_wipe_all_signals();
         pb_mode       = PATCHBAY_MODE_NONE;
         pb_start_samp = 0U;
         pb_end_samp   = 0U;
+        return;
+    }
+
+    if (was_playing != 0U) {
+        if (patchbay_play() == 0U) {
+            patchbay_stop();
+        }
     }
 }
 
 /**
  * @brief Clears additive noise assignments on the selected box bitmask (0..3)
- *        while leaving primary signals untouched (live update if playing).
+ *        while leaving primary signals untouched. Resets mode to NONE and
+ *        halts playback only if all signal and noise bays become empty.
  * @param box_mask Bitmask of target boxes (bit 0=A, 1=B, 2=C, 3=D).
  */
 void patchbay_clear_noise(u8 box_mask) {
@@ -702,6 +760,14 @@ void patchbay_clear_noise(u8 box_mask) {
             noise_cfg_set_defaults(&pb_noise_cfg[b], NOISE_TYPE_NONE);
             stream_set_box_noise(b, &pb_noise_cfg[b]);
         }
+    }
+
+    if (pb_has_any_content() == 0U) {
+        patchbay_stop();
+        pb_wipe_all_signals();
+        pb_mode       = PATCHBAY_MODE_NONE;
+        pb_start_samp = 0U;
+        pb_end_samp   = 0U;
     }
 }
 
@@ -762,7 +828,10 @@ u8 patchbay_play(void) {
         return 0U;
     }
 
-    patchbay_stop();
+    if (stream_is_running() != 0U) {
+        stream_pause();
+    }
+    wfdb_bg_close();
 
     stream_box_scale_t scales[STREAM_NUM_CHANNELS];
     for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {

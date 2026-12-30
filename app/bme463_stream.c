@@ -61,10 +61,11 @@ static volatile u32   stream_wr_idx = 0U;
 static volatile u32   stream_rd_idx = 0U;
 
 /* Core 0 <-> Core 1 run handshake and telemetry flags. */
-static volatile u8  stream_core1_ready = 0U;
-static volatile u8  stream_req_run     = 0U;
-static volatile u8  stream_core1_ack   = 0U;
-static volatile u32 stream_underruns   = 0U;
+static volatile u8  stream_core1_ready  = 0U;
+static volatile u8  stream_req_run      = 0U;
+static volatile u8  stream_park_on_stop = 1U;
+static volatile u8  stream_core1_ack    = 0U;
+static volatile u32 stream_underruns    = 0U;
 
 /* Stream timing and scaling latched prior to raising stream_req_run. */
 static f32                stream_fs_out    = 200.0f;
@@ -163,11 +164,13 @@ static void stream_core1_entry(void) {
     while (true) {
         if (stream_req_run == 0U) {
             if (stream_core1_ack != 0U) {
-                u16 mid_dac[MCP4728T_NUM_CHANNELS] = {
-                    MCP4728T_MID_CODE, MCP4728T_MID_CODE,
-                    MCP4728T_MID_CODE, MCP4728T_MID_CODE
-                };
-                mcp4728t_write_frame(mid_dac);
+                if (stream_park_on_stop != 0U) {
+                    u16 mid_dac[MCP4728T_NUM_CHANNELS] = {
+                        MCP4728T_MID_CODE, MCP4728T_MID_CODE,
+                        MCP4728T_MID_CODE, MCP4728T_MID_CODE
+                    };
+                    mcp4728t_write_frame(mid_dac);
+                }
                 __dmb();
                 stream_core1_ack = 0U;
             }
@@ -195,12 +198,13 @@ static void stream_core1_entry(void) {
         while (stream_req_run != 0U) {
             u64 now_us = time_us_64();
             if (now_us < next_us) {
-                u64 wait_us = next_us - now_us;
-                if (wait_us > 20ULL) {
-                    busy_wait_us(wait_us - 10ULL);
-                }
-                while ((time_us_64() < next_us) && (stream_req_run != 0U)) {
-                    tight_loop_contents();
+                while ((stream_req_run != 0U) && (time_us_64() < next_us)) {
+                    u64 cur_us = time_us_64();
+                    if ((cur_us < next_us) && ((next_us - cur_us) > 40ULL)) {
+                        busy_wait_us_32(20U);
+                    } else {
+                        tight_loop_contents();
+                    }
                 }
                 if (stream_req_run == 0U) {
                     break;
@@ -444,9 +448,13 @@ void stream_start(f32 fs_out,
 }
 
 /**
- * @brief Stops Core 1 timed streaming, flushes the FIFO, and parks the DAC.
+ * @brief Halts Core 1 timed streaming and resets SPSC FIFO indices.
+ * @param park_dac Non-zero to park DAC outputs at 2048 (1.65 V); 0U to hold
+ *                 the last analog voltage steady across a hot restart.
  */
-void stream_stop(void) {
+static void stream_halt_internal(u8 park_dac) {
+    stream_park_on_stop = park_dac;
+    __dmb();
     stream_req_run = 0U;
     __dmb();
 
@@ -460,6 +468,21 @@ void stream_stop(void) {
     stream_rd_idx    = 0U;
     stream_underruns = 0U;
     __dmb();
+}
+
+/**
+ * @brief Stops Core 1 timed streaming, flushes the FIFO, and parks the DAC.
+ */
+void stream_stop(void) {
+    stream_halt_internal(1U);
+}
+
+/**
+ * @brief Pauses Core 1 timed streaming and flushes the FIFO without parking
+ *        the DAC at mid-scale, preventing glitches during a hot restart.
+ */
+void stream_pause(void) {
+    stream_halt_internal(0U);
 }
 
 /**

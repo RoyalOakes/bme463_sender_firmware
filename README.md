@@ -90,12 +90,12 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 | `reclist [-h] [path\|pat]` | Lists playable WFDB record stems (verified `.hea` + existing $\le 16$-bit data file) without extensions. |
 | `recinfo [-h] [-n <0..64>] <rec>` | Displays signal format, bit width, `Fs`, length, discovered annotators, `[1]..[16]` signal labels, and sample previews. |
 | `anninfo [-h] [-n <0..64>] [-t\|-T] <rec[.ext]>` | Decodes WFDB binary annotator file(s), showing routing mode, per-code bitmask/count histogram, and timestamped events. |
-| `recload [-h] [-a..-d <1..16>] <rec>` | Switches patchbay to `PhysioNet` mode and routes up to 4 signals into Boxes `[A]..[D]` (auto `1..4` if no box flags). |
-| `ecgsim [-h] [-b <boxes>] [-R <20..240>] [-A <0..100>] [-P <N>] [-S <N>]` | Switches patchbay to `ECGSim` mode (`360 Hz` default, `60 BPM`, `30%` p-p, premature PVC `-P`, skip `-S`, synthetic P/QRS/T annotations). |
-| `wavegen [-h] [-b <boxes>] [-A] [-F] [-O] [-P] [-D] <sine\|square\|triangle>` | Switches patchbay to `Wavegen` mode (`200 Hz` default) and loads a 12-bit DDS waveform (warns if `F >= Fs/2`). |
+| `recload [-h] [-a..-d <1..16>] <rec>` | Switches patchbay to `PhysioNet` mode, routes up to 4 signals into `[A]..[D]`, and halts active playback (waiting for `play`). |
+| `ecgsim [-h] [-b <boxes>] [-R <20..240>] [-A <0..100>] [-P <N>] [-S <N>]` | Loads simulated ECG (`360 Hz` default, `60 BPM`, `30%` p-p, `-P` PVC, `-S` skip); hot-restarts if already playing in `ECGSim` mode, or halts on mode change. |
+| `wavegen [-h] [-b <boxes>] [-A] [-F] [-O] [-P] [-D] <sine\|square\|triangle>` | Loads a 12-bit DDS waveform (`200 Hz` default); hot-restarts if already playing in `Wavegen` mode, or halts on mode change. |
 | `noise [-h] [-b <boxes>] [opts] <sixty\|white\|perlin\|pink\|impulse>` | Assigns persistent additive noise (aliases: `60hz`, `emg`, `baseline`); updates live during active playback. |
-| `clearsig [-h] [-a] [-b <boxes>]` | Clears signal slots in selected (`-b`) or all (`-a`) boxes without altering per-box noise. |
-| `clearnoise [-h] [-a] [-b <boxes>]` | Clears additive noise in selected (`-b`) or all (`-a`) boxes live without altering signals. |
+| `clearsig [-h] [-a] [-b <boxes>]` | Clears signal slots in selected (`-b`) or all (`-a`) boxes; keeps playback rolling unless all signal and noise bays become empty. |
+| `clearnoise [-h] [-a] [-b <boxes>]` | Clears additive noise in selected (`-b`) or all (`-a`) boxes live; resets mode to `NONE` and halts only if all bays become empty. |
 | `clearall [-h]` | Stops playback and resets all signals, noise slots, mode, and playback bounds to defaults. |
 | `play [-h] [-F <1..1000>] [-i <zoh\|lin>] [-t <s0,s1>] [-T <t0,t1>] [rec]` | Starts non-blocking dual-core background streaming using sticky rate, interpolation, and loop bounds. |
 | `stop [-h]` | Halts Core 1 background streaming and parks DAC channels at mid-scale (`2048` / `1.65 V`). |

@@ -1626,6 +1626,28 @@ static u8 cmd_parse_time_pair(const char *str, f64 *out_t0, f64 *out_t1) {
 }
 
 /**
+ * @brief Prints a yellow warning if a patchbay edit halted active playback
+ *        or changed the active source mode.
+ * @param was_playing Non-zero if Core 1 was streaming prior to the edit.
+ * @param old_mode    Patchbay source mode prior to the edit.
+ */
+static void cmd_report_mode_or_halt(u8 was_playing,
+                                    patchbay_mode_t old_mode) {
+    if ((was_playing == 0U) || (patchbay_is_playing() != 0U)) {
+        return;
+    }
+
+    patchbay_mode_t new_mode = patchbay_get_mode();
+    if (old_mode != new_mode) {
+        PRINT_WAR("Mode: [%s] -> [%s]. Playback halted.",
+                  patchbay_mode_name(old_mode),
+                  patchbay_mode_name(new_mode));
+    } else {
+        PRINT_WAR("Playback halted.");
+    }
+}
+
+/**
  * @brief Loads a PhysioNet WFDB record into the 4-box patchbay.
  * @param argc Token count.
  * @param argv Token array.
@@ -1732,6 +1754,8 @@ static void cmd_handle_recload(u8 argc, char *argv[]) {
         }
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_load_record(rec_dir, &cmd_rec_info, box_sigs);
 
     u8 loaded_mask = 0U;
@@ -1745,6 +1769,7 @@ static void cmd_handle_recload(u8 argc, char *argv[]) {
     printf("Record " TERM_REC "%s" TERM_RST " added to %s.\r\n",
            cmd_rec_info.data_fname,
            boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**
@@ -1839,6 +1864,8 @@ static void cmd_handle_ecgsim(u8 argc, char *argv[]) {
         }
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_set_ecgsim(box_mask, &cfg);
 
     char boxes_s[24] = {0};
@@ -1846,6 +1873,7 @@ static void cmd_handle_ecgsim(u8 argc, char *argv[]) {
     printf(TERM_DES "ECG" TERM_RST " (%u BPM) added to %s.\r\n",
            (u16)cfg.bpm,
            boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**
@@ -1979,6 +2007,8 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]) {
         return;
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_set_wavegen(box_mask, &cfg);
 
     char boxes_s[24] = {0};
@@ -1986,6 +2016,7 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]) {
     printf("Waveform " TERM_DES "%s" TERM_RST " added to %s.\r\n",
            wavegen_shape_name(cfg.shape),
            boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 
     f32 nyquist = 0.5f * patchbay_get_fs_out();
     if (cfg.freq_hz >= nyquist) {
@@ -2246,11 +2277,14 @@ static void cmd_handle_clearsig(u8 argc, char *argv[]) {
         }
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_clear_signals(mask);
 
     char boxes_s[24] = {0};
     cmd_format_box_mask(mask, boxes_s, sizeof(boxes_s));
     printf("Cleared signals in %s.\r\n", boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**
@@ -2292,11 +2326,14 @@ static void cmd_handle_clearnoise(u8 argc, char *argv[]) {
         }
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_clear_noise(mask);
 
     char boxes_s[24] = {0};
     cmd_format_box_mask(mask, boxes_s, sizeof(boxes_s));
     printf("Cleared noise in %s.\r\n", boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**
@@ -2319,11 +2356,14 @@ static void cmd_handle_clearall(u8 argc, char *argv[]) {
         return;
     }
 
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
     patchbay_clear_all();
 
     char boxes_s[24] = {0};
     cmd_format_box_mask(PATCHBAY_ALL_BOX_MASK, boxes_s, sizeof(boxes_s));
     printf("Cleared %s (all signals and noise).\r\n", boxes_s);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**

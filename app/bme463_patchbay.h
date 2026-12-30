@@ -76,6 +76,13 @@ void patchbay_service(void);
 patchbay_mode_t patchbay_get_mode(void);
 
 /**
+ * @brief Returns an uppercase label for a patchbay mode (e.g., "WAVEGEN").
+ * @param mode Patchbay mode enum value.
+ * @return Static null-terminated uppercase mode string.
+ */
+const char *patchbay_mode_name(patchbay_mode_t mode);
+
+/**
  * @brief Returns the configured playback sample rate in Hz.
  * @return Output sample rate in Hz.
  */

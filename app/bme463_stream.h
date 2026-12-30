@@ -94,9 +94,16 @@ void stream_start(f32 fs_out,
                   const noise_cfg_t noises[STREAM_NUM_CHANNELS]);
 
 /**
- * @brief Stops Core 1 real-time playback and resets the SPSC FIFO indices.
+ * @brief Stops Core 1 real-time playback, flushes the FIFO, and parks DAC
+ *        outputs at mid-scale (2048 / 1.65 V).
  */
 void stream_stop(void);
+
+/**
+ * @brief Pauses Core 1 real-time playback and flushes the FIFO while holding
+ *        the last DAC voltage steady for a glitch-free hot restart.
+ */
+void stream_pause(void);
 
 /**
  * @brief Queries whether Core 1 real-time playback is currently active.

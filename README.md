@@ -84,7 +84,7 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 
 | Command | Summary & Key Options |
 | :--- | :--- |
-| `help` | Lists all 19 available CLI commands. |
+| `help` | Lists all 19 available CLI commands in a multi-column grid with a `-h` usage tip. |
 | `mount` / `unmount` | Mounts or safely unmounts the microSD card on logical drive `0:` (stopping active record playback if needed). |
 | `cd [-h] [path]` | Changes working directory on `0:` (supports `.`, `..`, relative, and `0:/...` paths; bells if moving above `0:`). |
 | `ls [-h] [-d] [-R] [path\|pat]` | Lists files/directories with `*`/`?` wildcards, `-d` dirs-only, iterative `-R` tree, and WFDB green/magenta coloring. |

@@ -45,6 +45,11 @@
 /* Hard iteration cap for the non-recursive "ls -R" loop. */
 #define CMD_LS_MAX_ITER_STEPS 4096U
 
+/* Compile-time upper bound on cmd_table[] entries for multi-column help. */
+#define CMD_MAX_TABLE_ENTRIES 64U
+#define CMD_HELP_MIN_COL_W    16U
+#define CMD_HELP_COL_PAD      4U
+
 /* Pattern buffer size allowing an appended ".hea" suffix for reclist. */
 #define CMD_PAT_BUF_SIZE      (CMD_LINE_BUF_SIZE + 5U)
 
@@ -114,6 +119,10 @@ static const cmd_entry_t cmd_table[] = {
     {"wavegen",    cmd_handle_wavegen,    0U, 0U},
     {NULL,         NULL,                  0U, 0U}
 };
+
+_Static_assert((sizeof(cmd_table) / sizeof(cmd_table[0])) <=
+               CMD_MAX_TABLE_ENTRIES,
+               "cmd_table exceeds CMD_MAX_TABLE_ENTRIES");
 
 ////////////////////////////////////////////////////////////////////////////////
 // STATIC VARIABLES
@@ -736,20 +745,62 @@ static void cmd_handle_cd(u8 argc, char *argv[]) {
 }
 
 /**
- * @brief Lists all available commands in cmd_table (ignores any arguments).
+ * @brief Lists all visible commands in cmd_table in a compact multi-column
+ *        grid (< 80 cols) followed by a '-h' usage tip.
  * @param argc Token count (unused).
  * @param argv Token array (unused).
  */
 static void cmd_handle_help(u8 argc, char *argv[]) {
+    u8 vis_idx[CMD_MAX_TABLE_ENTRIES];
+    u8 vis_cnt = 0U;
+    u8 max_len = 0U;
+
     (void)argc;
     (void)argv;
 
-    printf("Available commands:\r\n");
-    for (u16 i = 0U; cmd_table[i].name != NULL; i++) {
+    for (u8 i = 0U;
+         (i < CMD_MAX_TABLE_ENTRIES) && (cmd_table[i].name != NULL);
+         i++) {
         if (cmd_table[i].hidden == 0U) {
-            printf("  %s\r\n", cmd_table[i].name);
+            u8 nlen = (u8)strlen(cmd_table[i].name);
+            if (nlen > max_len) {
+                max_len = nlen;
+            }
+            vis_idx[vis_cnt] = i;
+            vis_cnt++;
         }
     }
+
+    u8 col_w = (u8)(max_len + CMD_HELP_COL_PAD);
+    if (col_w < CMD_HELP_MIN_COL_W) {
+        col_w = CMD_HELP_MIN_COL_W;
+    }
+
+    u8 avail_w  = (u8)(CMD_TERM_MAX_COLS - 2U);
+    u8 num_cols = (col_w <= avail_w) ? (u8)(avail_w / col_w) : 1U;
+    if (num_cols == 0U) {
+        num_cols = 1U;
+    }
+    u8 num_rows = (u8)((vis_cnt + num_cols - 1U) / num_cols);
+
+    printf("Available commands:\r\n");
+    for (u8 r = 0U; r < num_rows; r++) {
+        printf("  ");
+        for (u8 c = 0U; c < num_cols; c++) {
+            u16 slot = (u16)c * (u16)num_rows + (u16)r;
+            if (slot < (u16)vis_cnt) {
+                const char *name = cmd_table[vis_idx[slot]].name;
+                u16 next_slot = slot + (u16)num_rows;
+                if (((c + 1U) < num_cols) && (next_slot < (u16)vis_cnt)) {
+                    printf("%-*s", (int)col_w, name);
+                } else {
+                    printf("%s", name);
+                }
+            }
+        }
+        printf("\r\n");
+    }
+    printf("\r\nUse '-h' with any command to get a help message.\r\n");
 }
 
 /**

@@ -51,7 +51,7 @@ add_executable(BME463_SENDER
 )
 
 pico_set_program_name(BME463_SENDER "BME463_SENDER")
-pico_set_program_version(BME463_SENDER "0.1")
+pico_set_program_version(BME463_SENDER "1.0")
 
 # Generate PIO header (uncomment when a .pio file is added)
 # pico_generate_pio_header(BME463_SENDER ${CMAKE_CURRENT_LIST_DIR}/blink.pio)

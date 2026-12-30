@@ -28,6 +28,7 @@
 #include "bme463_noise.h"
 #include "bme463_patchbay.h"
 #include "bme463_stream.h"
+#include "bme463_version.h"
 #include "bme463_wavegen.h"
 #include "bme463_wfdb.h"
 #include "cat24c256.h"
@@ -81,6 +82,7 @@ static void cmd_handle_recload(u8 argc, char *argv[]);
 static void cmd_handle_status(u8 argc, char *argv[]);
 static void cmd_handle_stop(u8 argc, char *argv[]);
 static void cmd_handle_unmount(u8 argc, char *argv[]);
+static void cmd_handle_version(u8 argc, char *argv[]);
 static void cmd_handle_wavegen(u8 argc, char *argv[]);
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -106,6 +108,7 @@ static const cmd_entry_t cmd_table[] = {
     {"status",     cmd_handle_status},
     {"stop",       cmd_handle_stop},
     {"unmount",    cmd_handle_unmount},
+    {"version",    cmd_handle_version},
     {"wavegen",    cmd_handle_wavegen},
     {NULL,         NULL}
 };
@@ -2729,6 +2732,28 @@ static void cmd_handle_stop(u8 argc, char *argv[]) {
 
     patchbay_stop();
     printf("Playback stopped.\r\n");
+}
+
+/**
+ * @brief Prints the current BME463 SENDER firmware release version.
+ * @param argc Token count.
+ * @param argv Token array.
+ */
+static void cmd_handle_version(u8 argc, char *argv[]) {
+    if (cmd_has_help_flag(argc, argv) != 0U) {
+        printf("Usage: version [-h]\r\n"
+               "  Displays the BME463 SENDER firmware version.\r\n"
+               "  -h  Display this help message.\r\n");
+        return;
+    }
+
+    if (argc > 1U) {
+        PRINT_ERR("version: unexpected argument [%s] (use 'version -h')",
+                  argv[1]);
+        return;
+    }
+
+    printf("BME463 SENDER Firmware, %s.\r\n", BME463_FW_VERSION_STR);
 }
 
 /**

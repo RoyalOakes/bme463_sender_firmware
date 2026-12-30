@@ -20,6 +20,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "ansi_terminal.h"
+#include "bme463_version.h"
 #include "cat24c256.h"
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -34,6 +35,10 @@
 
 /* Short settle delay (ms) after USB CDC connects before printing prompt. */
 #define CLI_USB_SETTLE_MS    50U
+
+/* Per-line scroll delay (ms) and inner width for the 79-col startup banner. */
+#define CLI_BANNER_DELAY_MS  35U
+#define CLI_BANNER_INNER_W   77U
 
 /* ASCII control codes and printable character bounds. */
 #define CLI_ASCII_BS         0x08
@@ -827,6 +832,67 @@ void cli_set_prompt_prefix(const char *prefix) {
 }
 
 /**
+ * @brief Scrolls the 79-column BME463 ASCII/UTF-8 welcome banner and current
+ *        firmware version upon initial USB terminal connection.
+ */
+static void cli_print_welcome_banner(void) {
+    static const char *const top_art[] = {
+        "****************************************"
+        "***************************************",
+        "*  ███████████  ██████   ██████ ████████"
+        "██ █████ █████   ████████   ████████  *",
+        "* ░░███░░░░░███░░██████ ██████ ░░███░░░░"
+        "░█░░███ ░░███   ███░░░░███ ███░░░░███ *",
+        "*  ░███    ░███ ░███░█████░███  ░███  █ "
+        "░  ░███  ░███ █░███   ░░░ ░░░    ░███ *",
+        "*  ░██████████  ░███░░███ ░███  ░██████ "
+        "   ░███████████░█████████    ██████░  *",
+        "*  ░███░░░░░███ ░███ ░░░  ░███  ░███░░█ "
+        "   ░░░░░░░███░█░███░░░░███  ░░░░░░███ *",
+        "*  ░███    ░███ ░███      ░███  ░███ ░  "
+        " █       ░███░ ░███   ░███ ███   ░███ *",
+        "*  ███████████  █████     █████ ████████"
+        "██       █████ ░░████████ ░░████████  *",
+        "* ░░░░░░░░░░░  ░░░░░     ░░░░░ ░░░░░░░░░"
+        "░       ░░░░░   ░░░░░░░░   ░░░░░░░░   *",
+        "*                        ~~~ Computers i"
+        "n Medicine ~~~                        *",
+        "*                               SENDER F"
+        "irmware                               *"
+    };
+    static const char *const bot_border =
+        "****************************************"
+        "***************************************";
+
+    char ver_str[40] = {0};
+    (void)snprintf(ver_str, sizeof(ver_str), "Version: %s",
+                   BME463_FW_VERSION_STR);
+    u16 vlen = (u16)strlen(ver_str);
+    if (vlen > CLI_BANNER_INNER_W) {
+        vlen = CLI_BANNER_INNER_W;
+    }
+    u16 left_pad  = (CLI_BANNER_INNER_W - vlen) / 2U;
+    u16 right_pad = CLI_BANNER_INNER_W - vlen - left_pad;
+
+    printf("\r\n");
+    for (u8 i = 0U; i < (u8)(sizeof(top_art) / sizeof(top_art[0])); i++) {
+        printf("%s\r\n", top_art[i]);
+        fflush(stdout);
+        sleep_ms(CLI_BANNER_DELAY_MS);
+    }
+
+    printf("*%*s%.*s%*s*\r\n",
+           (int)left_pad, "",
+           (int)vlen, ver_str,
+           (int)right_pad, "");
+    fflush(stdout);
+    sleep_ms(CLI_BANNER_DELAY_MS);
+
+    printf("%s\r\n", bot_border);
+    fflush(stdout);
+}
+
+/**
  * @brief Prints the prompt prefix and "> " CLI prompt, then flushes stdout.
  */
 void cli_print_prompt(void) {
@@ -862,6 +928,7 @@ void cli_init(u8 wdt_reset) {
     }
 
     sleep_ms(CLI_USB_SETTLE_MS);
+    cli_print_welcome_banner();
     if (wdt_reset != 0U) {
         PRINT_WAR("Watchdog intervened: system reset after command hang "
                   "or fault.");

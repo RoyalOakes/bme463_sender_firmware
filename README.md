@@ -29,7 +29,8 @@ BME463_SENDER/
 |-- include/
 |   |-- cust_types.h         # Fixed-width shorthand types (u8..u64, i8..i64, f32, f64)
 |   |-- ansi_terminal.h      # VT100 escape sequences & color-coded PRINT_* macros
-|   `-- bme463_ann.h         # Shared 32-bit impulse & sustained-state annotation masks
+|   |-- bme463_ann.h         # Shared 32-bit impulse & sustained-state annotation masks
+|   `-- bme463_version.h     # Single-source firmware release tag (BME463_FW_VERSION_STR)
 |-- drivers/                 # Hardware-dependent RP2350 peripheral layer (bme463_drivers)
 |   |-- bme463_hw.c/h        # Pin map, Cortex-M33 MSPLIM stack guards, paint, & watchdog
 |   |-- hw_config.c          # FatFs SPI1 single-socket microSD hardware descriptor
@@ -39,7 +40,7 @@ BME463_SENDER/
 |   `-- status_leds.c/h      # Discrete status/error LED state machine (GP0, GP2, GP4)
 |-- app/                     # Hardware-agnostic application & DSP layer (bme463_app)
 |   |-- bme463_cli.c/h       # Non-blocking USB CDC VT100 line editor & 512-page history
-|   |-- bme463_cmd.c/h       # Tokenizer, 18-command dispatch table, & status formatters
+|   |-- bme463_cmd.c/h       # Tokenizer, 19-command dispatch table, & status formatters
 |   |-- bme463_wfdb.c/h      # <=16-bit WFDB .hea/signal/annotator decoder & O(1) looper
 |   |-- bme463_wavegen.c/h   # 12-bit DDS wavegen & 360 Hz-native 163-pt ECG simulator
 |   |-- bme463_noise.c/h     # Per-box sixty, white, Perlin, pink (1/f^E), & impulse noise
@@ -59,7 +60,7 @@ BME463_SENDER/
   * Raspberry Pi Pico SDK **`2.3.1`**
   * GNU Arm Embedded Toolchain **`15.2.Rel1`** (`arm-none-eabi-gcc`, C11 / `gnu11`)
   * CMake `>= 3.13` & Ninja `1.13+`
-* **Serial Terminal:** PuTTY or CoolTerm configured for the Pico 2 USB `COM` port (`115200 8N1`, ANSI/VT100 color enabled).
+* **Serial Terminal:** PuTTY or CoolTerm configured for the Pico 2 USB `COM` port (`115200 8N1`, UTF-8 character set, ANSI/VT100 color enabled).
 
 ### Building & Flashing
 1. Open the `BME463_SENDER` folder in **VS Code** with the **Raspberry Pi Pico** extension enabled (or run Ninja from an initialized `build/` directory):
@@ -83,7 +84,7 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 
 | Command | Summary & Key Options |
 | :--- | :--- |
-| `help` | Lists all 18 available CLI commands. |
+| `help` | Lists all 19 available CLI commands. |
 | `mount` / `unmount` | Mounts or safely unmounts the microSD card on logical drive `0:` (stopping active record playback if needed). |
 | `cd [-h] [path]` | Changes working directory on `0:` (supports `.`, `..`, relative, and `0:/...` paths; bells if moving above `0:`). |
 | `ls [-h] [-d] [-R] [path\|pat]` | Lists files/directories with `*`/`?` wildcards, `-d` dirs-only, iterative `-R` tree, and WFDB green/magenta coloring. |
@@ -100,6 +101,7 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 | `play [-h] [-F <1..1000>] [-i <zoh\|lin>] [-t <s0,s1>] [-T <t0,t1>] [rec]` | Starts non-blocking dual-core background streaming using sticky rate, interpolation, and loop bounds. |
 | `stop [-h]` | Halts Core 1 background streaming and parks DAC channels at mid-scale (`2048` / `1.65 V`). |
 | `status [-h] [-p] [-m] [-c] [-a]` | Displays combinable status views: `-p` patchbay, `-m` Flash/SRAM/stack high-water/`MSPLIM`/FIFO, `-c` EEPROM health/CRC, `-a` all. |
+| `version [-h]` | Prints the firmware release string (`BME463 SENDER Firmware, v1.0.`). |
 
 ### Quick-Start Example Session
 

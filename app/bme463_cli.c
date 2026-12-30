@@ -20,6 +20,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "ansi_terminal.h"
+#include "bme463_cmd.h"
 #include "bme463_version.h"
 #include "cat24c256.h"
 
@@ -359,11 +360,12 @@ static u16 cli_hist_index_from_offset(u16 offset) {
 }
 
 /**
- * @brief Stores cli_buf into the circular history table if non-blank and
- *        not identical to the most recent entry.
+ * @brief Stores cli_buf into the circular history table if non-blank,
+ *        permitted in history, and not identical to the most recent entry.
  */
 static void cli_hist_push(void) {
-    if (cli_is_blank(cli_buf) != 0U) {
+    if ((cli_is_blank(cli_buf) != 0U) ||
+        (cmd_should_save_history(cli_buf) == 0U)) {
         return;
     }
 

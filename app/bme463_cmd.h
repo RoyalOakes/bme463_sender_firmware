@@ -53,8 +53,10 @@
 typedef void (*cmd_handler_t)(u8 argc, char *argv[]);
 
 typedef struct {
-    const char   *name;    /* Null-terminated command name (NULL sentinel). */
-    cmd_handler_t handler; /* Handler invoked when name matches argv[0]. */
+    const char   *name;       /* Command key string (NULL sentinel).       */
+    cmd_handler_t handler;    /* Handler invoked when name == argv[0].     */
+    u8            hidden;     /* 1U to omit from `help` command listing.   */
+    u8            no_history; /* 1U to omit from CLI/EEPROM history cache. */
 } cmd_entry_t;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -66,6 +68,13 @@ typedef struct {
  * @param line Null-terminated input command string.
  */
 void cmd_process(const char *line);
+
+/**
+ * @brief Checks whether a submitted command line may be stored in history.
+ * @param line Raw null-terminated input command string.
+ * @return 1U if allowed in history, 0U if suppressed (`no_history` command).
+ */
+u8 cmd_should_save_history(const char *line);
 
 /**
  * @brief Returns the active SD working directory ("" when unmounted).

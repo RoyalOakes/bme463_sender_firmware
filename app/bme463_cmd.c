@@ -79,6 +79,7 @@ static void cmd_handle_play(u8 argc, char *argv[]);
 static void cmd_handle_recinfo(u8 argc, char *argv[]);
 static void cmd_handle_reclist(u8 argc, char *argv[]);
 static void cmd_handle_recload(u8 argc, char *argv[]);
+static void cmd_handle_sparkles(u8 argc, char *argv[]);
 static void cmd_handle_status(u8 argc, char *argv[]);
 static void cmd_handle_stop(u8 argc, char *argv[]);
 static void cmd_handle_unmount(u8 argc, char *argv[]);
@@ -91,26 +92,27 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]);
 
 /* NULL-terminated table of supported CLI commands. */
 static const cmd_entry_t cmd_table[] = {
-    {"anninfo",    cmd_handle_anninfo},
-    {"cd",         cmd_handle_cd},
-    {"clearall",   cmd_handle_clearall},
-    {"clearnoise", cmd_handle_clearnoise},
-    {"clearsig",   cmd_handle_clearsig},
-    {"ecgsim",     cmd_handle_ecgsim},
-    {"help",       cmd_handle_help},
-    {"ls",         cmd_handle_ls},
-    {"mount",      cmd_handle_mount},
-    {"noise",      cmd_handle_noise},
-    {"play",       cmd_handle_play},
-    {"recinfo",    cmd_handle_recinfo},
-    {"reclist",    cmd_handle_reclist},
-    {"recload",    cmd_handle_recload},
-    {"status",     cmd_handle_status},
-    {"stop",       cmd_handle_stop},
-    {"unmount",    cmd_handle_unmount},
-    {"version",    cmd_handle_version},
-    {"wavegen",    cmd_handle_wavegen},
-    {NULL,         NULL}
+    {"anninfo",    cmd_handle_anninfo,    0U, 0U},
+    {"cd",         cmd_handle_cd,         0U, 0U},
+    {"clearall",   cmd_handle_clearall,   0U, 0U},
+    {"clearnoise", cmd_handle_clearnoise, 0U, 0U},
+    {"clearsig",   cmd_handle_clearsig,   0U, 0U},
+    {"ecgsim",     cmd_handle_ecgsim,     0U, 0U},
+    {"help",       cmd_handle_help,       0U, 0U},
+    {"ls",         cmd_handle_ls,         0U, 0U},
+    {"mount",      cmd_handle_mount,      0U, 0U},
+    {"noise",      cmd_handle_noise,      0U, 0U},
+    {"play",       cmd_handle_play,       0U, 0U},
+    {"recinfo",    cmd_handle_recinfo,    0U, 0U},
+    {"reclist",    cmd_handle_reclist,    0U, 0U},
+    {"recload",    cmd_handle_recload,    0U, 0U},
+    {"sparkles",   cmd_handle_sparkles,   1U, 1U},
+    {"status",     cmd_handle_status,     0U, 0U},
+    {"stop",       cmd_handle_stop,       0U, 0U},
+    {"unmount",    cmd_handle_unmount,    0U, 0U},
+    {"version",    cmd_handle_version,    0U, 0U},
+    {"wavegen",    cmd_handle_wavegen,    0U, 0U},
+    {NULL,         NULL,                  0U, 0U}
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -744,7 +746,9 @@ static void cmd_handle_help(u8 argc, char *argv[]) {
 
     printf("Available commands:\r\n");
     for (u16 i = 0U; cmd_table[i].name != NULL; i++) {
-        printf("  %s\r\n", cmd_table[i].name);
+        if (cmd_table[i].hidden == 0U) {
+            printf("  %s\r\n", cmd_table[i].name);
+        }
     }
 }
 
@@ -2757,6 +2761,21 @@ static void cmd_handle_version(u8 argc, char *argv[]) {
 }
 
 /**
+ * @brief Undocumented repository Easter-egg command that prints celebratory
+ *        sparkles without recording into the command history cache.
+ * @param argc Token count (unused).
+ * @param argv Token array (unused).
+ */
+static void cmd_handle_sparkles(u8 argc, char *argv[]) {
+    (void)argc;
+    (void)argv;
+
+    printf("         .  *  +  \xc2\xb0  .\r\n"
+           "      *  .  o  *  +  .  *\r\n"
+           "   \\(^o^)/ * . + \xc2\xb0 * . + You found me!\r\n");
+}
+
+/**
  * @brief Prints decoded summary, type histogram, and optional preview rows
  *        for a single WFDB annotator file (< 80 cols, 7-bit ASCII).
  * @param ann_fname Annotator filename (e.g., "100.atr").
@@ -3103,6 +3122,48 @@ const char *cmd_get_cwd(void) {
     }
 
     return cmd_cwd;
+}
+
+/**
+ * @brief Checks whether a submitted command line may be stored in history.
+ * @param line Raw null-terminated input command string.
+ * @return 1U if allowed in history, 0U if suppressed (`no_history` command).
+ */
+u8 cmd_should_save_history(const char *line) {
+    char name_buf[CMD_LINE_BUF_SIZE] = {0};
+    u8 idx = 0U;
+    u8 tok_len = 0U;
+
+    if (line == NULL) {
+        return 0U;
+    }
+
+    while ((idx < (CMD_LINE_BUF_SIZE - 1U)) &&
+           ((line[idx] == ' ') || (line[idx] == '\t'))) {
+        idx++;
+    }
+
+    while ((idx < (CMD_LINE_BUF_SIZE - 1U)) &&
+           (line[idx] != '\0') &&
+           (line[idx] != ' ') &&
+           (line[idx] != '\t')) {
+        name_buf[tok_len] = line[idx];
+        tok_len++;
+        idx++;
+    }
+    name_buf[tok_len] = '\0';
+
+    if (tok_len == 0U) {
+        return 0U;
+    }
+
+    for (u16 i = 0U; cmd_table[i].name != NULL; i++) {
+        if (strcmp(cmd_table[i].name, name_buf) == 0) {
+            return (cmd_table[i].no_history == 0U) ? 1U : 0U;
+        }
+    }
+
+    return 1U;
 }
 
 /**

@@ -60,8 +60,9 @@
 // TERMINAL CONTROL SEQUENCES
 ////////////////////////////////////////////////////////////////////////////////
 
-#define TERM_CLRL "\x1b[2K\r" /* Clear entire line & return cursor to col 0 */
-#define TERM_BEEP "\a"        /* Audible/visual terminal bell               */
-#define TERM_BKSP "\b \b"     /* Destructive single-character backspace     */
+#define TERM_CLRL "\x1b[2K\r"         /* Clear line & return cursor to col 0 */
+#define TERM_CLRS "\x1b[2J\x1b[3J\x1b[H" /* Clear screen/scrollback & home   */
+#define TERM_BEEP "\a"                /* Audible/visual terminal bell        */
+#define TERM_BKSP "\b \b"             /* Destructive single-char backspace   */
 
 #endif /* ANSI_TERMINAL_H */

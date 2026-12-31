@@ -75,6 +75,7 @@ static void cmd_handle_cd(u8 argc, char *argv[]);
 static void cmd_handle_clearall(u8 argc, char *argv[]);
 static void cmd_handle_clearnoise(u8 argc, char *argv[]);
 static void cmd_handle_clearsig(u8 argc, char *argv[]);
+static void cmd_handle_cls(u8 argc, char *argv[]);
 static void cmd_handle_ecgsim(u8 argc, char *argv[]);
 static void cmd_handle_help(u8 argc, char *argv[]);
 static void cmd_handle_ls(u8 argc, char *argv[]);
@@ -102,6 +103,7 @@ static const cmd_entry_t cmd_table[] = {
     {"clearall",   cmd_handle_clearall,   0U, 0U},
     {"clearnoise", cmd_handle_clearnoise, 0U, 0U},
     {"clearsig",   cmd_handle_clearsig,   0U, 0U},
+    {"cls",        cmd_handle_cls,        0U, 1U},
     {"ecgsim",     cmd_handle_ecgsim,     0U, 0U},
     {"help",       cmd_handle_help,       0U, 0U},
     {"ls",         cmd_handle_ls,         0U, 0U},
@@ -800,7 +802,29 @@ static void cmd_handle_help(u8 argc, char *argv[]) {
         }
         printf("\r\n");
     }
-    printf("\r\nUse '-h' with any command to get a help message.\r\n");
+    printf("\r\nUse '-h' with any command to get a help message.\r\n\r\n");
+}
+
+/**
+ * @brief Clears the terminal display and homes the cursor (omitted from
+ *        command history).
+ * @param argc Token count.
+ * @param argv Token array.
+ */
+static void cmd_handle_cls(u8 argc, char *argv[]) {
+    if (cmd_has_help_flag(argc, argv) != 0U) {
+        printf("Usage: cls [-h]\r\n"
+               "  Clears the terminal screen (not saved in history).\r\n"
+               "  -h  Display this help message.\r\n");
+        return;
+    }
+
+    if (argc > 1U) {
+        PRINT_ERR("cls: unexpected argument [%s] (use 'cls -h')", argv[1]);
+        return;
+    }
+
+    printf("%s", TERM_CLRS);
 }
 
 /**

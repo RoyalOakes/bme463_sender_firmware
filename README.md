@@ -40,7 +40,7 @@ BME463_SENDER/
 |   `-- status_leds.c/h      # Discrete status/error LED state machine (GP0, GP2, GP4)
 |-- app/                     # Hardware-agnostic application & DSP layer (bme463_app)
 |   |-- bme463_cli.c/h       # Non-blocking USB CDC VT100 line editor & 512-page history
-|   |-- bme463_cmd.c/h       # Tokenizer, 19-command dispatch table, & status formatters
+|   |-- bme463_cmd.c/h       # Tokenizer, 20-command dispatch table, & status formatters
 |   |-- bme463_wfdb.c/h      # <=16-bit WFDB .hea/signal/annotator decoder & O(1) looper
 |   |-- bme463_wavegen.c/h   # 12-bit DDS wavegen & 360 Hz-native 163-pt ECG simulator
 |   |-- bme463_noise.c/h     # Per-box sixty, white, Perlin, pink (1/f^E), & impulse noise
@@ -84,7 +84,8 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 
 | Command | Summary & Key Options |
 | :--- | :--- |
-| `help` | Lists all 19 available CLI commands in a multi-column grid with a `-h` usage tip. |
+| `help` | Lists all 20 available CLI commands in a multi-column grid with a `-h` usage tip. |
+| `cls [-h]` | Clears the terminal window and homes the cursor (omitted from command history). |
 | `mount` / `unmount` | Mounts or safely unmounts the microSD card on logical drive `0:` (stopping active record playback if needed). |
 | `cd [-h] [path]` | Changes working directory on `0:` (supports `.`, `..`, relative, and `0:/...` paths; bells if moving above `0:`). |
 | `ls [-h] [-d] [-R] [path\|pat]` | Lists files/directories with `*`/`?` wildcards, `-d` dirs-only, iterative `-R` tree, and WFDB green/magenta coloring. |

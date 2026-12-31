@@ -890,7 +890,9 @@ static void cli_print_welcome_banner(void) {
     fflush(stdout);
     sleep_ms(CLI_BANNER_DELAY_MS);
 
-    printf("%s\r\n", bot_border);
+    printf("%s\r\n"
+           "Type 'help' for a list of commands.\r\n\n",
+           bot_border);
     fflush(stdout);
 }
 

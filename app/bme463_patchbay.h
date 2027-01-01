@@ -150,6 +150,12 @@ void patchbay_clear_noise(u8 box_mask);
 void patchbay_clear_all(void);
 
 /**
+ * @brief Halts active PhysioNet playback, closes open WFDB files, and unloads
+ *        any loaded record back to PATCHBAY_MODE_NONE (preserving noise).
+ */
+void patchbay_unload_record(void);
+
+/**
  * @brief Updates sticky playback parameters prior to calling patchbay_play().
  * @param set_fs     Non-zero to update output sample rate to fs_out.
  * @param fs_out     New output sample rate in Hz (10..1000).

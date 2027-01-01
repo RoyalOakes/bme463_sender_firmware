@@ -99,4 +99,15 @@ set_source_files_properties(
         "-Wall;-Wextra;-Wshadow;-Wvla;-Wstack-usage=384;-fstack-protector-strong"
 )
 
+# Silence third-party FatFs debug/trace prints without modifying fatfs/ files
+target_link_options(BME463_SENDER PRIVATE
+        -Wl,--wrap=my_printf
+)
+set_source_files_properties(
+        ${CMAKE_CURRENT_LIST_DIR}/fatfs/sd_driver/sd_spi.c
+        ${CMAKE_CURRENT_LIST_DIR}/fatfs/sd_driver/sd_card.c
+        PROPERTIES COMPILE_DEFINITIONS
+        "printf=bme463_fatfs_silent_printf"
+)
+
 

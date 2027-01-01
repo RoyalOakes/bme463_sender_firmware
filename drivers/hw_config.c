@@ -104,3 +104,23 @@ DWORD get_fattime(void) {
                    (HW_FAT_MONTH << 21U) |
                    (HW_FAT_DAY << 16U));
 }
+
+/**
+ * @brief Linker `--wrap=my_printf` sink suppressing raw FatFs `DBG_PRINTF`
+ *        messages without modifying third-party `fatfs/` sources.
+ * @param fmt Ignored format string.
+ */
+void __wrap_my_printf(const char *fmt, ...) {
+    (void)fmt;
+}
+
+/**
+ * @brief Compile-time sink suppressing raw `TRACE_PRINTF` calls in third-party
+ *        `sd_spi.c` and `sd_card.c` without modifying `fatfs/` sources.
+ * @param fmt Ignored format string.
+ * @return Always 0.
+ */
+int bme463_fatfs_silent_printf(const char *fmt, ...) {
+    (void)fmt;
+    return 0;
+}

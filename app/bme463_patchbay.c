@@ -790,6 +790,22 @@ void patchbay_clear_all(void) {
 }
 
 /**
+ * @brief Halts active PhysioNet playback, closes open WFDB files, and unloads
+ *        any loaded record back to PATCHBAY_MODE_NONE (preserving noise).
+ */
+void patchbay_unload_record(void) {
+    if (pb_mode == PATCHBAY_MODE_RECORD) {
+        patchbay_stop();
+        pb_wipe_all_signals();
+        pb_mode       = PATCHBAY_MODE_NONE;
+        pb_start_samp = 0U;
+        pb_end_samp   = 0U;
+    } else {
+        wfdb_bg_close();
+    }
+}
+
+/**
  * @brief Updates playback rate, interpolation mode, and/or record loop bounds.
  * @param set_fs     Non-zero to update output sample rate to fs_out.
  * @param fs_out     New output sample rate in Hz.

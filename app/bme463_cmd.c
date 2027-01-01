@@ -35,6 +35,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include "f_util.h"
+#include "hardware/spi.h"
 #include "hw_config.h"
 #include "sd_card.h"
 
@@ -49,6 +50,11 @@
 #define CMD_MAX_TABLE_ENTRIES 64U
 #define CMD_HELP_MIN_COL_W    16U
 #define CMD_HELP_COL_PAD      4U
+
+/* Third-party sd_card_t.card_type codes assigned during SPI SD init. */
+#define CMD_SD_TYPE_V1        1
+#define CMD_SD_TYPE_V2        2
+#define CMD_SD_TYPE_V2HC      3
 
 /* Pattern buffer size allowing an appended ".hea" suffix for reclist. */
 #define CMD_PAT_BUF_SIZE      (CMD_LINE_BUF_SIZE + 5U)
@@ -1284,6 +1290,28 @@ static void cmd_handle_reclist(u8 argc, char *argv[]) {
 }
 
 /**
+ * @brief Prints a yellow warning if a patchbay edit halted active playback
+ *        or changed the active source mode.
+ * @param was_playing Non-zero if Core 1 was streaming prior to the edit.
+ * @param old_mode    Patchbay source mode prior to the edit.
+ */
+static void cmd_report_mode_or_halt(u8 was_playing,
+                                    patchbay_mode_t old_mode) {
+    if ((was_playing == 0U) || (patchbay_is_playing() != 0U)) {
+        return;
+    }
+
+    patchbay_mode_t new_mode = patchbay_get_mode();
+    if (old_mode != new_mode) {
+        PRINT_WAR("Mode: [%s] -> [%s]. Playback halted.",
+                  patchbay_mode_name(old_mode),
+                  patchbay_mode_name(new_mode));
+    } else {
+        PRINT_WAR("Playback halted.");
+    }
+}
+
+/**
  * @brief Mounts the microSD card filesystem via FatFs.
  * @param argc Token count.
  * @param argv Token array.
@@ -1291,7 +1319,8 @@ static void cmd_handle_reclist(u8 argc, char *argv[]) {
 static void cmd_handle_mount(u8 argc, char *argv[]) {
     if (cmd_has_help_flag(argc, argv) != 0U) {
         printf("Usage: mount [-h]\r\n"
-               "  Mounts the microSD card filesystem to the 0: drive.\r\n");
+               "  Mounts the microSD card filesystem to the 0: drive.\r\n"
+               "  -h  Display this help message.\r\n");
         return;
     }
 
@@ -1318,13 +1347,27 @@ static void cmd_handle_mount(u8 argc, char *argv[]) {
     }
 
     p_sd->m_Status |= STA_NOINIT;
+    p_sd->sectors   = 0ULL;
+    p_sd->card_type = 0;
     wfdb_clear_ann_cache(&cmd_ann_cache);
     FRESULT fr = f_mount(&p_sd->fatfs, p_sd->pcName, 1U);
     if (fr != FR_OK) {
         p_sd->mounted = false;
         cmd_set_cwd(NULL);
-        PRINT_ERR("Failed to mount SD card: %s (%d)",
-                  FRESULT_str(fr), (i32)fr);
+        if ((fr == FR_NOT_READY) ||
+            ((p_sd->m_Status & (STA_NOINIT | STA_NODISK)) != 0)) {
+            PRINT_ERR("mount: unable to detect SD card "
+                      "(check that card is seated).");
+        } else if (fr == FR_NO_FILESYSTEM) {
+            PRINT_ERR("mount: missing or incompatible filesystem "
+                      "(use FAT32 or exFAT).");
+        } else if ((fr == FR_DISK_ERR) || (fr == FR_INT_ERR)) {
+            PRINT_ERR("mount: SD card communication error "
+                      "(card may be damaged).");
+        } else {
+            PRINT_ERR("mount: failed to mount SD card (%s).",
+                      FRESULT_str(fr));
+        }
         return;
     }
 
@@ -1335,7 +1378,8 @@ static void cmd_handle_mount(u8 argc, char *argv[]) {
 }
 
 /**
- * @brief Unmounts the microSD card filesystem via FatFs.
+ * @brief Unmounts the microSD card filesystem via FatFs, halting any active
+ *        PhysioNet playback first.
  * @param argc Token count.
  * @param argv Token array.
  */
@@ -1343,7 +1387,8 @@ static void cmd_handle_unmount(u8 argc, char *argv[]) {
     if (cmd_has_help_flag(argc, argv) != 0U) {
         printf("Usage: unmount [-h]\r\n"
                "  Unmounts the microSD card filesystem "
-               "from the 0: drive.\r\n");
+               "from the 0: drive.\r\n"
+               "  -h  Display this help message.\r\n");
         return;
     }
 
@@ -1364,16 +1409,15 @@ static void cmd_handle_unmount(u8 argc, char *argv[]) {
         return;
     }
 
-    if (patchbay_get_mode() == PATCHBAY_MODE_RECORD) {
-        patchbay_clear_signals(PATCHBAY_ALL_BOX_MASK);
-    } else {
-        wfdb_bg_close();
-    }
+    u8 was_playing = patchbay_is_playing();
+    patchbay_mode_t old_mode = patchbay_get_mode();
+    patchbay_unload_record();
 
     FRESULT fr = f_unmount(p_sd->pcName);
     if (fr != FR_OK) {
-        PRINT_ERR("Failed to unmount SD card: %s (%d)",
-                  FRESULT_str(fr), (i32)fr);
+        PRINT_ERR("unmount: failed to unmount SD card (%s).",
+                  FRESULT_str(fr));
+        cmd_report_mode_or_halt(was_playing, old_mode);
         return;
     }
 
@@ -1382,6 +1426,7 @@ static void cmd_handle_unmount(u8 argc, char *argv[]) {
     cmd_set_cwd(NULL);
     wfdb_clear_ann_cache(&cmd_ann_cache);
     printf("SD card unmounted from %s\r\n", p_sd->pcName);
+    cmd_report_mode_or_halt(was_playing, old_mode);
 }
 
 /**
@@ -1705,28 +1750,6 @@ static u8 cmd_parse_time_pair(const char *str, f64 *out_t0, f64 *out_t1) {
     }
 
     return 1U;
-}
-
-/**
- * @brief Prints a yellow warning if a patchbay edit halted active playback
- *        or changed the active source mode.
- * @param was_playing Non-zero if Core 1 was streaming prior to the edit.
- * @param old_mode    Patchbay source mode prior to the edit.
- */
-static void cmd_report_mode_or_halt(u8 was_playing,
-                                    patchbay_mode_t old_mode) {
-    if ((was_playing == 0U) || (patchbay_is_playing() != 0U)) {
-        return;
-    }
-
-    patchbay_mode_t new_mode = patchbay_get_mode();
-    if (old_mode != new_mode) {
-        PRINT_WAR("Mode: [%s] -> [%s]. Playback halted.",
-                  patchbay_mode_name(old_mode),
-                  patchbay_mode_name(new_mode));
-    } else {
-        PRINT_WAR("Playback halted.");
-    }
 }
 
 /**
@@ -2554,13 +2577,77 @@ static void cmd_print_cache_status(void) {
 }
 
 /**
- * @brief Prints firmware subsystem status summaries (-p, -m, -c, -a).
+ * @brief Prints microSD card hardware and mounted FatFs volume properties
+ *        (`status -d`, < 80 cols, 7-bit ASCII).
+ */
+static void cmd_print_disk_status(void) {
+    sd_card_t *p_sd = sd_get_by_num(0U);
+
+    printf("SD Card Status (Drive 0:)\r\n"
+           "--------------------------------------------------------"
+           "----------------\r\n");
+
+    if ((p_sd == NULL) || (!p_sd->mounted)) {
+        printf("State       : [" TERM_WAR "UNMOUNTED" TERM_RST
+               "]  (run 'mount' to inspect card)\r\n");
+        return;
+    }
+
+    const char *type_str = "Unknown";
+    if (p_sd->card_type == CMD_SD_TYPE_V2HC) {
+        type_str = "SDHC / SDXC (High Capacity)";
+    } else if (p_sd->card_type == CMD_SD_TYPE_V2) {
+        type_str = "SDSC (v2.x Standard Capacity)";
+    } else if (p_sd->card_type == CMD_SD_TYPE_V1) {
+        type_str = "SDSC (v1.x Standard Capacity)";
+    }
+
+    const char *fs_str = "Unknown";
+    switch (p_sd->fatfs.fs_type) {
+        case FS_FAT12:
+            fs_str = "FAT12";
+            break;
+        case FS_FAT16:
+            fs_str = "FAT16";
+            break;
+        case FS_FAT32:
+            fs_str = "FAT32";
+            break;
+        case FS_EXFAT:
+            fs_str = "exFAT";
+            break;
+        default:
+            break;
+    }
+
+    u64 sectors  = (u64)p_sd->sectors;
+    u64 cap_mb   = sectors / 2048ULL;
+    f64 cap_gb   = (f64)sectors / (2048.0 * 1024.0);
+    f64 clst_kb  = ((f64)p_sd->fatfs.csize * 512.0) / 1024.0;
+    u32 spi_hz   = ((p_sd->spi != NULL) && (p_sd->spi->hw_inst != NULL))
+                   ? (u32)spi_get_baudrate(p_sd->spi->hw_inst)
+                   : HW_SD_SPI_BAUD_HZ;
+    f64 spi_mhz  = (f64)spi_hz / 1000000.0;
+    const char *cwd = cmd_get_cwd();
+
+    printf("State       : [" TERM_REC "MOUNTED" TERM_RST "]  (CWD: %s)\r\n",
+           (cwd[0] != '\0') ? cwd : "0:");
+    printf("Card Type   : %s\r\n", type_str);
+    printf("Filesystem  : %s  (Cluster: %.1f KB)\r\n", fs_str, clst_kb);
+    printf("Capacity    : %" PRIu64 " MB (%.2f GB)  [%" PRIu64
+           " sectors]\r\n",
+           cap_mb, cap_gb, sectors);
+    printf("SPI1 Clock  : %.2f MHz\r\n", spi_mhz);
+}
+
+/**
+ * @brief Prints firmware subsystem status summaries (-p, -m, -c, -d, -a).
  * @param argc Token count.
  * @param argv Token array.
  */
 static void cmd_handle_status(u8 argc, char *argv[]) {
     if ((argc == 1U) || (cmd_has_help_flag(argc, argv) != 0U)) {
-        printf("Usage: status [-h] [-p] [-m] [-c] [-a]\r\n"
+        printf("Usage: status [-h] [-p] [-m] [-c] [-d] [-a]\r\n"
                "  Displays BME463 Sender firmware status (flags combine).\r\n"
                "  -h  Display this help message.\r\n"
                "  -p  Display 4-box patchbay routing, noise, "
@@ -2568,13 +2655,15 @@ static void cmd_handle_status(u8 argc, char *argv[]) {
                "  -m  Display Flash, SRAM, core stacks, MSPLIM, "
                "and FIFO.\r\n"
                "  -c  Display command history cache & CAT24C256 health.\r\n"
-               "  -a  Display all status sections (-pmc).\r\n");
+               "  -d  Display microSD card & filesystem properties (0:).\r\n"
+               "  -a  Display all status sections (-pmcd).\r\n");
         return;
     }
 
     u8 show_patchbay = 0U;
     u8 show_memory   = 0U;
     u8 show_cache    = 0U;
+    u8 show_disk     = 0U;
 
     for (u8 i = 1U; i < argc; i++) {
         if ((argv[i][0] == '-') && (argv[i][1] != '\0')) {
@@ -2586,10 +2675,13 @@ static void cmd_handle_status(u8 argc, char *argv[]) {
                     show_memory = 1U;
                 } else if ((opt == 'c') || (opt == 'C')) {
                     show_cache = 1U;
+                } else if ((opt == 'd') || (opt == 'D')) {
+                    show_disk = 1U;
                 } else if ((opt == 'a') || (opt == 'A')) {
                     show_patchbay = 1U;
                     show_memory   = 1U;
                     show_cache    = 1U;
+                    show_disk     = 1U;
                 } else {
                     PRINT_ERR("status: unsupported option [-%c] "
                               "(use 'status -h')", opt);
@@ -2620,6 +2712,13 @@ static void cmd_handle_status(u8 argc, char *argv[]) {
             printf("\r\n");
         }
         cmd_print_cache_status();
+        printed_any = 1U;
+    }
+    if (show_disk != 0U) {
+        if (printed_any != 0U) {
+            printf("\r\n");
+        }
+        cmd_print_disk_status();
     }
 }
 

@@ -86,7 +86,7 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 | :--- | :--- |
 | `help` | Lists all 20 available CLI commands in a multi-column grid with a `-h` usage tip. |
 | `cls [-h]` | Clears the terminal window and homes the cursor (omitted from command history). |
-| `mount` / `unmount` | Mounts or safely unmounts the microSD card on logical drive `0:` (stopping active record playback if needed). |
+| `mount` / `unmount` | Mounts or safely unmounts the microSD card on `0:` (halting active PhysioNet playback first and reporting missing card vs. incompatible filesystem). |
 | `cd [-h] [path]` | Changes working directory on `0:` (supports `.`, `..`, relative, and `0:/...` paths; bells if moving above `0:`). |
 | `ls [-h] [-d] [-R] [path\|pat]` | Lists files/directories with `*`/`?` wildcards, `-d` dirs-only, iterative `-R` tree, and WFDB green/magenta coloring. |
 | `reclist [-h] [path\|pat]` | Lists playable WFDB record stems (verified `.hea` + existing $\le 16$-bit data file) without extensions. |
@@ -101,7 +101,7 @@ Every command (except `help`) prioritizes `-h` to display usage without side eff
 | `clearall [-h]` | Stops playback and resets all signals, noise slots, mode, and playback bounds to defaults. |
 | `play [-h] [-F <1..1000>] [-i <zoh\|lin>] [-t <s0,s1>] [-T <t0,t1>] [rec]` | Starts non-blocking dual-core background streaming using sticky rate, interpolation, and loop bounds. |
 | `stop [-h]` | Halts Core 1 background streaming and parks DAC channels at mid-scale (`2048` / `1.65 V`). |
-| `status [-h] [-p] [-m] [-c] [-a]` | Displays combinable status views: `-p` patchbay, `-m` Flash/SRAM/stack high-water/`MSPLIM`/FIFO, `-c` EEPROM health/CRC, `-a` all. |
+| `status [-h] [-p] [-m] [-c] [-d] [-a]` | Displays combinable status views: `-p` patchbay, `-m` Flash/SRAM/stacks/`MSPLIM`/FIFO, `-c` EEPROM health/CRC, `-d` SD card & filesystem, `-a` all. |
 | `version [-h]` | Prints the firmware release string (`BME463 SENDER Firmware, v1.0.`). |
 
 ### Quick-Start Example Session
@@ -119,6 +119,6 @@ Noise sixty added to [A].
 0:/mitbih> status -p
 0:/mitbih> play -F 360 -i lin -T 0:00,0:30
 Playback started at 360.00 Hz (use 'stop' to halt).
-0:/mitbih> status -pmc
+0:/mitbih> status -pmcd
 0:/mitbih> stop
 ```

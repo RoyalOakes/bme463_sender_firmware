@@ -59,6 +59,7 @@ int main(void) {
             cli_print_prompt();
         }
         patchbay_service();
+        cmd_service_async_events();
         status_leds_service(stdio_usb_connected() ? 1U : 0U,
                             patchbay_is_playing());
     }

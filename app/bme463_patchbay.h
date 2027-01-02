@@ -70,6 +70,18 @@ void patchbay_init(void);
 void patchbay_service(void);
 
 /**
+ * @brief Polls and clears any asynchronous mid-playback microSD read fault.
+ * @return 1U if an SD read error halted playback since last check, 0U else.
+ */
+u8 patchbay_consume_sd_fault(void);
+
+/**
+ * @brief Emits yellow Nyquist aliasing warnings for any active WAVEGEN box
+ *        whose frequency is >= 0.5 * pb_fs_out.
+ */
+void patchbay_warn_nyquist(void);
+
+/**
  * @brief Returns the active exclusive signal source mode.
  * @return Current patchbay_mode_t enum value.
  */

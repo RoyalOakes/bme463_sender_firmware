@@ -21,6 +21,7 @@
 #include "pico/stdlib.h"
 #include "ansi_terminal.h"
 #include "bme463_cmd.h"
+#include "bme463_hw.h"
 #include "bme463_version.h"
 #include "cat24c256.h"
 
@@ -34,8 +35,11 @@
 /* Timeout (us) to separate a standalone ESC press from an escape sequence. */
 #define CLI_ESC_TIMEOUT_US   10000ULL
 
-/* Short settle delay (ms) after USB CDC connects before printing prompt. */
+/* Short settle delay (ms / us) after USB CDC connects before prompt print. */
 #define CLI_USB_SETTLE_MS    50U
+#define CLI_RECONN_SETTLE_US 50000ULL
+#define CLI_DRAIN_BATCH_MAX  64U
+#define CLI_WDT_SCRUB_MASK   31U
 
 /* Per-line scroll delay (ms) and inner width for the 79-col startup banner. */
 #define CLI_BANNER_DELAY_MS  35U
@@ -146,6 +150,11 @@ static u8 cli_csi_complex = 0U;
 /* Timestamp (us) of the most recent escape sequence byte. */
 static u64 cli_esc_time_us = 0ULL;
 
+/* Tracks USB CDC terminal link state to handle disconnect/reconnect edges. */
+static u8  cli_was_connected  = 0U;
+static u8  cli_reconn_pending = 0U;
+static u64 cli_reconn_t0_us   = 0ULL;
+
 ////////////////////////////////////////////////////////////////////////////////
 // STATIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
@@ -252,8 +261,21 @@ static u8 cli_hist_slot_valid(const HistorySlot *slot) {
 }
 
 /**
+ * @brief Checks if a valid history slot holds a non-empty command string
+ *        (slots scrubbed by `clearhistory` have cmd[0] == '\0').
+ * @param slot Pointer to the HistorySlot to check.
+ * @return 1U if valid and cmd[0] != '\0', 0U otherwise.
+ */
+static u8 cli_hist_slot_has_cmd(const HistorySlot *slot) {
+    if (cli_hist_slot_valid(slot) == 0U) {
+        return 0U;
+    }
+    return (slot->cmd[0] != '\0') ? 1U : 0U;
+}
+
+/**
  * @brief Reconstructs circular head, count, and next_seq from loaded EEPROM
- *        pages in cli_hist.
+ *        pages in cli_hist (stopping recall at blank or scrubbed slots).
  */
 static void cli_rebuild_hist_from_cache(void) {
     u32 max_seq    = 0U;
@@ -284,7 +306,7 @@ static void cli_rebuild_hist_from_cache(void) {
         u16 idx = (u16)((cli_hist_head + CLI_HIST_PAGES - off) %
                         CLI_HIST_PAGES);
         if ((cli_hist_slot_is_empty(&cli_hist[idx]) != 0U) ||
-            (cli_hist_slot_valid(&cli_hist[idx]) == 0U)) {
+            (cli_hist_slot_has_cmd(&cli_hist[idx]) == 0U)) {
             break;
         }
         valid_chain++;
@@ -376,17 +398,21 @@ static void cli_hist_push(void) {
         }
     }
 
-    HistorySlot *slot = &cli_hist[cli_hist_head];
+    u16 write_idx = cli_hist_head;
+    HistorySlot *slot = &cli_hist[write_idx];
     slot->seq = cli_hist_next_seq;
-    cli_hist_next_seq++;
+    if (cli_hist_next_seq < 0xFFFFFFFFUL) {
+        cli_hist_next_seq++;
+    }
 
     memset(slot->cmd, 0, CLI_BUF_SIZE);
     memcpy(slot->cmd, cli_buf, cli_len);
     slot->cmd[CLI_MAX_CMD_LEN] = '\0';
 
     slot->crc = cli_crc16((const u8 *)slot, CLI_CRC16_DATA_LEN);
+    (void)cat24c256_write_page(write_idx, (const u8 *)slot);
 
-    cli_hist_head = (u16)((cli_hist_head + 1U) % CLI_HIST_PAGES);
+    cli_hist_head = (u16)((write_idx + 1U) % CLI_HIST_PAGES);
     if (cli_hist_count < CLI_HIST_PAGES) {
         cli_hist_count++;
     }
@@ -404,7 +430,7 @@ static void cli_handle_up_arrow(void) {
 
     u16 target_offset = (u16)(cli_hist_offset + 1U);
     u16 slot_idx = cli_hist_index_from_offset(target_offset);
-    if (cli_hist_slot_valid(&cli_hist[slot_idx]) == 0U) {
+    if (cli_hist_slot_has_cmd(&cli_hist[slot_idx]) == 0U) {
         cli_beep();
         return;
     }
@@ -438,7 +464,7 @@ static void cli_handle_down_arrow(void) {
 
     u16 target_offset = (u16)(cli_hist_offset - 1U);
     u16 slot_idx = cli_hist_index_from_offset(target_offset);
-    if (cli_hist_slot_valid(&cli_hist[slot_idx]) == 0U) {
+    if (cli_hist_slot_has_cmd(&cli_hist[slot_idx]) == 0U) {
         cli_beep();
         return;
     }
@@ -905,6 +931,56 @@ void cli_print_prompt(void) {
 }
 
 /**
+ * @brief Clears the active terminal line and reprints the current prompt,
+ *        current live cli_buf contents, and exact cursor position.
+ */
+void cli_redraw_prompt_and_buf(void) {
+    cli_redraw_line();
+}
+
+/**
+ * @brief Scrubs all occupied command strings in the 512-page history cache
+ *        while incrementing seq per scrubbed page to preserve wear tracking.
+ * @return Number of occupied history pages scrubbed.
+ */
+u16 cli_clear_history(void) {
+    u16 start_head   = cli_hist_head;
+    u16 last_written = 0U;
+    u16 scrubbed     = 0U;
+
+    for (u16 step = 0U; step < CLI_HIST_PAGES; step++) {
+        if ((step & CLI_WDT_SCRUB_MASK) == 0U) {
+            bme463_hw_watchdog_kick();
+        }
+
+        u16 idx = (u16)((start_head + step) % CLI_HIST_PAGES);
+        HistorySlot *slot = &cli_hist[idx];
+
+        if ((cli_hist_slot_is_empty(slot) == 0U) &&
+            (cli_hist_slot_has_cmd(slot) != 0U)) {
+            slot->seq = cli_hist_next_seq;
+            if (cli_hist_next_seq < 0xFFFFFFFFUL) {
+                cli_hist_next_seq++;
+            }
+            memset(slot->cmd, 0, CLI_BUF_SIZE);
+            slot->crc = cli_crc16((const u8 *)slot, CLI_CRC16_DATA_LEN);
+            (void)cat24c256_write_page(idx, (const u8 *)slot);
+
+            last_written = idx;
+            scrubbed++;
+        }
+    }
+
+    if (scrubbed > 0U) {
+        cli_hist_head = (u16)((last_written + 1U) % CLI_HIST_PAGES);
+    }
+    cli_hist_count  = 0U;
+    cli_hist_offset = 0U;
+    memset(cli_shadow_buf, 0, sizeof(cli_shadow_buf));
+    return scrubbed;
+}
+
+/**
  * @brief Initializes the CLI, loads the EEPROM history cache, waits for USB
  *        terminal connection, and prints the initial prompt.
  * @param wdt_reset Non-zero if the system rebooted due to a watchdog timeout.
@@ -932,6 +1008,8 @@ void cli_init(u8 wdt_reset) {
     }
 
     sleep_ms(CLI_USB_SETTLE_MS);
+    cli_was_connected  = 1U;
+    cli_reconn_pending = 0U;
     cli_print_welcome_banner();
     if (wdt_reset != 0U) {
         PRINT_WAR("Watchdog intervened: system reset after command hang "
@@ -958,9 +1036,13 @@ void cli_get_cache_stats(cli_cache_stats_t *out_stats) {
         if (cli_hist_slot_is_empty(&cli_hist[i]) != 0U) {
             empty_cnt++;
         } else if (cli_hist_slot_valid(&cli_hist[i]) != 0U) {
-            valid_cnt++;
             if (cli_hist[i].seq > max_seq) {
                 max_seq = cli_hist[i].seq;
+            }
+            if (cli_hist[i].cmd[0] != '\0') {
+                valid_cnt++;
+            } else {
+                empty_cnt++;
             }
         } else {
             corrupt_cnt++;
@@ -992,6 +1074,51 @@ void cli_get_cache_stats(cli_cache_stats_t *out_stats) {
  */
 u8 cli_poll(char *out_cmd, u8 out_size) {
     if ((out_cmd == NULL) || (out_size < CLI_BUF_SIZE)) {
+        return 0U;
+    }
+
+    u8 connected = stdio_usb_connected() ? 1U : 0U;
+    if (connected == 0U) {
+        if (cli_was_connected != 0U) {
+            cli_reset_buffer();
+            memset(cli_shadow_buf, 0, sizeof(cli_shadow_buf));
+            cli_hist_offset    = 0U;
+            cli_prev_cr        = 0U;
+            cli_esc_state      = CLI_ESC_NONE;
+            cli_reset_csi_params();
+            cli_esc_time_us    = 0ULL;
+            cli_was_connected  = 0U;
+            cli_reconn_pending = 0U;
+        }
+        return 0U;
+    }
+
+    if (cli_was_connected == 0U) {
+        for (u8 d = 0U; d < CLI_DRAIN_BATCH_MAX; d++) {
+            if (getchar_timeout_us(0U) == PICO_ERROR_TIMEOUT) {
+                break;
+            }
+        }
+        cli_reset_buffer();
+        cli_was_connected  = 1U;
+        cli_reconn_pending = 1U;
+        cli_reconn_t0_us   = time_us_64();
+        return 0U;
+    }
+
+    if (cli_reconn_pending != 0U) {
+        for (u8 d = 0U; d < CLI_POLL_BATCH_MAX; d++) {
+            if (getchar_timeout_us(0U) == PICO_ERROR_TIMEOUT) {
+                break;
+            }
+        }
+        if ((time_us_64() - cli_reconn_t0_us) >= CLI_RECONN_SETTLE_US) {
+            cli_reconn_pending = 0U;
+            cli_reset_buffer();
+            cli_set_prompt_prefix(cmd_get_cwd());
+            printf("\r\n");
+            cli_print_prompt();
+        }
         return 0U;
     }
 

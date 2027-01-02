@@ -82,6 +82,8 @@ static u32 pb_ann_curr[WFDB_MAX_NSIG];
 static u32 pb_ann_pend_imp[WFDB_MAX_NSIG];
 static f64 pb_resamp_pos  = 0.0;
 static f64 pb_resamp_step = 1.0;
+static u8  pb_sd_fault_latched = 0U;
+static u8  pb_sd_fault_event   = 0U;
 
 /* Per-box synthetic signal configurations and runtime states. */
 static wavegen_cfg_t   pb_wave_cfg[PATCHBAY_NUM_BOXES];
@@ -224,6 +226,7 @@ static void pb_produce_frame(stream_frame_t *out) {
             if (wfdb_bg_next_frame(&pb_rec_info,
                                    pb_rec_curr,
                                    pb_ann_curr) == 0U) {
+                pb_sd_fault_latched = 1U;
                 pb_resamp_pos = 0.0;
                 break;
             }
@@ -495,8 +498,46 @@ void patchbay_service(void) {
     for (u32 i = 0U; i < count; i++) {
         stream_frame_t frame;
         pb_produce_frame(&frame);
+        if (pb_sd_fault_latched != 0U) {
+            pb_sd_fault_latched = 0U;
+            patchbay_unload_record();
+            pb_sd_fault_event = 1U;
+            return;
+        }
         if (stream_push_frame(&frame) == 0U) {
             break;
+        }
+    }
+}
+
+/**
+ * @brief Polls and clears any asynchronous mid-playback microSD read fault.
+ * @return 1U if an SD read error halted playback since last check, 0U else.
+ */
+u8 patchbay_consume_sd_fault(void) {
+    u8 ev = pb_sd_fault_event;
+    pb_sd_fault_event = 0U;
+    return ev;
+}
+
+/**
+ * @brief Emits yellow Nyquist aliasing warnings for any active WAVEGEN box
+ *        whose frequency is >= 0.5 * pb_fs_out.
+ */
+void patchbay_warn_nyquist(void) {
+    if (pb_mode != PATCHBAY_MODE_WAVEGEN) {
+        return;
+    }
+
+    f32 nyquist = 0.5f * pb_fs_out;
+    for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {
+        if ((pb_wave_cfg[b].shape != WAVEGEN_SHAPE_NONE) &&
+            (pb_wave_cfg[b].freq_hz >= nyquist)) {
+            PRINT_WAR("wavegen: [%c] F=%.2f Hz >= Nyquist (%.2f Hz); "
+                      "output will alias",
+                      (char)('A' + b),
+                      (double)pb_wave_cfg[b].freq_hz,
+                      (double)nyquist);
         }
     }
 }
@@ -848,6 +889,8 @@ u8 patchbay_play(void) {
         stream_pause();
     }
     wfdb_bg_close();
+    pb_sd_fault_latched = 0U;
+    pb_sd_fault_event   = 0U;
 
     stream_box_scale_t scales[STREAM_NUM_CHANNELS];
     for (u8 b = 0U; b < PATCHBAY_NUM_BOXES; b++) {

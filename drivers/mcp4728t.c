@@ -191,3 +191,18 @@ void mcp4728t_write_frame(const u16 codes[MCP4728T_NUM_CHANNELS]) {
     mcp4728t_preload_frame(codes);
     mcp4728t_latch();
 }
+
+/**
+ * @brief Non-destructively probes the MCP4728T on I2C0 (0x60) while idle.
+ * @return 1U if the DAC acknowledged its I2C0 address, 0U on NACK/timeout.
+ */
+u8 mcp4728t_ping(void) {
+    u8 status_byte = 0U;
+    int rd = i2c_read_timeout_us(i2c0,
+                                 (uint8_t)HW_DAC_I2C_ADDR,
+                                 &status_byte,
+                                 1U,
+                                 false,
+                                 MCP4728T_I2C_TIMEOUT_US);
+    return (rd == 1) ? 1U : 0U;
+}

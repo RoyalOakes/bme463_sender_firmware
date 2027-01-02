@@ -57,4 +57,10 @@ void mcp4728t_latch(void);
  */
 void mcp4728t_write_frame(const u16 codes[MCP4728T_NUM_CHANNELS]);
 
+/**
+ * @brief Non-destructively probes the MCP4728T on I2C0 (0x60) while idle.
+ * @return 1U if the DAC acknowledged its I2C0 address, 0U on NACK/timeout.
+ */
+u8 mcp4728t_ping(void);
+
 #endif /* BME463_MCP4728T_H */

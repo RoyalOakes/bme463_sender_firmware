@@ -82,4 +82,11 @@ u8 cmd_should_save_history(const char *line);
  */
 const char *cmd_get_cwd(void);
 
+/**
+ * @brief Services asynchronous background fault notifications (such as a
+ *        mid-playback microSD read failure), printing diagnostics and
+ *        restoring the live CLI prompt and input buffer.
+ */
+void cmd_service_async_events(void);
+
 #endif /* BME463_CMD_H */

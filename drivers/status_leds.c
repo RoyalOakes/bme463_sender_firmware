@@ -22,7 +22,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 /* Non-zero if a fatal boot/hardware error unable to reach CLI occurred. */
-static u8 leds_fatal_fault = 0U;
+static u8 leds_fatal_fault    = 0U;
+
+/* Latches to 1U after the initial USB terminal connection is established. */
+static u8 leds_ever_connected = 0U;
 
 /* Computed logical active states (1 = lit, 0 = dark) for GP2, GP4, and GP0. */
 static u8 led_stat0_lit = 0U;
@@ -37,10 +40,11 @@ static u8 led_err_lit   = 0U;
  * @brief Initializes external discrete status LEDs (GP0, GP2, GP4).
  */
 void status_leds_init(void) {
-    leds_fatal_fault = 0U;
-    led_stat0_lit    = 0U;
-    led_stat1_lit    = 0U;
-    led_err_lit      = 0U;
+    leds_fatal_fault    = 0U;
+    leds_ever_connected = 0U;
+    led_stat0_lit       = 0U;
+    led_stat1_lit       = 0U;
+    led_err_lit         = 0U;
     /* Note: HW_PIN_LED_ONBOARD (GP25) is managed by FatFs SD SPI activity.
      * Reserved pins GP0 (active-low red), GP2 (STAT0 green), and GP4
      * (STAT1 reserved OFF) will be muxed to SIO outputs when populated. */
@@ -69,13 +73,18 @@ void status_leds_service(u8 usb_connected, u8 is_playing) {
         led_stat0_lit = 0U;
     }
 
+    if (usb_connected != 0U) {
+        leds_ever_connected = 1U;
+    }
+
     /* GP4 (STAT1): reserved (always OFF). */
     led_stat1_lit = 0U;
 
-    /* GP0 (ERR_N, active-low): solid on fatal fault, blink on disconnect. */
+    /* GP0 (ERR_N, active-low): solid on fatal fault; 2 Hz blink only if USB
+     * disconnects AFTER an initial terminal connection has been made. */
     if (leds_fatal_fault != 0U) {
         led_err_lit = 1U;
-    } else if (usb_connected == 0U) {
+    } else if ((leds_ever_connected != 0U) && (usb_connected == 0U)) {
         led_err_lit = (u8)((now_ms / STATUS_LED_DISC_HALF_MS) & 1ULL);
     } else {
         led_err_lit = 0U;

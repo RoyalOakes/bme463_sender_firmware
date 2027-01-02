@@ -63,7 +63,7 @@ All board-level pin assignments are centralized in [`drivers/bme463_hw.h`](../dr
 
 | Byte Offset | Field | C Type | Value / Encoding | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `0..1` | `sync` | `u16` | `0xA55A` (`0x5A, 0xA5` on wire) | Magic header for mid-stream frame lock |
+| `0..1` | `sync` | `u16` | `0xA55A` (data) or `0x5047` (`"PG"`, idle ping) | Magic header for mid-stream frame lock / ping |
 | `2..3` | `samples[0]` | `i16` | Raw unscaled sample, Box `[A]` | Channel A digital DSP input |
 | `4..5` | `samples[1]` | `i16` | Raw unscaled sample, Box `[B]` | Channel B digital DSP input |
 | `6..7` | `samples[2]` | `i16` | Raw unscaled sample, Box `[C]` | Channel C digital DSP input |
@@ -109,7 +109,7 @@ All board-level pin assignments are centralized in [`drivers/bme463_hw.h`](../dr
 | `GP25` | On-Board Green | Active-High | `OFF` (pulses on `ls`/`recinfo`) | Pulses on SD sector reads (`RECORD` mode) | N/A |
 | `GP2` | `STAT0` Green | Active-High | `OFF` | **Blinks at `0.5 Hz`** (`1 s ON / 1 s OFF`) | `OFF` when stopped |
 | `GP4` | `STAT1` Green | Active-High | `OFF` (Reserved) | `OFF` (Reserved) | `OFF` (Reserved) |
-| `GP0` | `ERR_N` Red | **Active-Low** | `OFF` (`GP0 = HIGH`) | `OFF` while USB CLI connected | **Blinks `2 Hz`** if USB CLI disconnects; **Solid Red** on fatal init fault |
+| `GP0` | `ERR_N` Red | **Active-Low** | `OFF` (`GP0 = HIGH`, incl. pre-connect boot) | `OFF` while USB CLI connected | **Blinks `2 Hz`** if USB CLI disconnects *after* connecting; **Solid Red** on fatal init fault |
 
 *(All recoverable warnings/faults—such as FIFO underruns, EEPROM CRC corruption, Nyquist aliasing, or prior watchdog resets—are reported directly through the CLI and `status -pmc`.)*
 

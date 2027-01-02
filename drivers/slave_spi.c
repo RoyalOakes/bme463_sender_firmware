@@ -107,3 +107,13 @@ void slave_spi_send_frame(const i16 samples[SLAVE_SPI_NUM_CHANNELS],
     /* Hardware SPI0 / PIO burst of sizeof(slave_spi_tx_pkt) (28 B = 56 us @
      * 4 MHz) framed by GP21 CSn will be triggered here. */
 }
+
+/**
+ * @brief Sends a non-sample ping frame (sync 0x5047) over the GP18..21 PIO
+ *        interconnect while idle and checks for RECEIVER MISO signature.
+ * @return 1U if RECEIVER replied with SLAVE_SPI_PING_ACK_MAGIC, 0U otherwise.
+ */
+u8 slave_spi_ping(void) {
+    /* Full-duplex PIO ping/RXOK readback pending motherboard population. */
+    return 0U;
+}

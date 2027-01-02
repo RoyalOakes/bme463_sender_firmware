@@ -53,4 +53,20 @@ void cat24c256_init(void);
  */
 u8 cat24c256_read_all(u8 *dst_buf, u32 buf_len);
 
+/**
+ * @brief Writes a single 64-byte page to the CAT24C256 (mocked until I2C1
+ *        hardware is populated).
+ * @param page_idx  Page index in [0 .. CAT24C256_NUM_PAGES - 1].
+ * @param page_data Non-NULL 64-byte buffer to program into page_idx.
+ * @return 1U on success, 0U on out-of-range arguments or I2C1 error.
+ */
+u8 cat24c256_write_page(u16 page_idx,
+                        const u8 page_data[CAT24C256_PAGE_SIZE]);
+
+/**
+ * @brief Probes the CAT24C256 on I2C1 (0x50) to verify hardware presence.
+ * @return 1U if the EEPROM acknowledged 0x50, 0U while stubbed or missing.
+ */
+u8 cat24c256_ping(void);
+
 #endif /* BME463_CAT24C256_H */

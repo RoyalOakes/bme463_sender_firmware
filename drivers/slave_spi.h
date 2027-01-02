@@ -26,7 +26,13 @@
 #define SLAVE_SPI_NUM_CHANNELS 4U
 
 /* Little-endian sync word (0xA55A -> wire bytes 0x5A, 0xA5) for frame lock. */
-#define SLAVE_SPI_SYNC_WORD    0xA55AU
+#define SLAVE_SPI_SYNC_WORD      0xA55AU
+
+/* Distinct sync word ("PG") for non-sample PIO ping packets while idle. */
+#define SLAVE_SPI_PING_SYNC_WORD 0x5047U
+
+/* Expected 32-bit MISO ACK word ("RXOK") shifted back by RECEIVER PIO. */
+#define SLAVE_SPI_PING_ACK_MAGIC 0x52584F4BUL
 
 /* Total wire packet size in bytes (7x 32-bit words = 224 bits = 56 us @4M). */
 #define SLAVE_SPI_PACKET_BYTES 28U
@@ -85,5 +91,12 @@ void slave_spi_pack_frame(slave_spi_packet_t *out_pkt,
  */
 void slave_spi_send_frame(const i16 samples[SLAVE_SPI_NUM_CHANNELS],
                           const u32 ann_masks[SLAVE_SPI_NUM_CHANNELS]);
+
+/**
+ * @brief Sends a non-sample ping frame (sync 0x5047) over the GP18..21 PIO
+ *        interconnect while idle and checks for RECEIVER MISO signature.
+ * @return 1U if RECEIVER replied with SLAVE_SPI_PING_ACK_MAGIC, 0U otherwise.
+ */
+u8 slave_spi_ping(void);
 
 #endif /* BME463_SLAVE_SPI_H */

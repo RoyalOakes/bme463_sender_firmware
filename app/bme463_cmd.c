@@ -37,7 +37,10 @@
 #include "f_util.h"
 #include "hardware/spi.h"
 #include "hw_config.h"
+#include "mcp4728t.h"
+#include "pico/stdlib.h"
 #include "sd_card.h"
+#include "slave_spi.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 // MACROS
@@ -79,6 +82,7 @@ _Static_assert(CMD_CWD_SIZE == WFDB_PATH_SIZE,
 static void cmd_handle_anninfo(u8 argc, char *argv[]);
 static void cmd_handle_cd(u8 argc, char *argv[]);
 static void cmd_handle_clearall(u8 argc, char *argv[]);
+static void cmd_handle_clearhistory(u8 argc, char *argv[]);
 static void cmd_handle_clearnoise(u8 argc, char *argv[]);
 static void cmd_handle_clearsig(u8 argc, char *argv[]);
 static void cmd_handle_cls(u8 argc, char *argv[]);
@@ -87,6 +91,7 @@ static void cmd_handle_help(u8 argc, char *argv[]);
 static void cmd_handle_ls(u8 argc, char *argv[]);
 static void cmd_handle_mount(u8 argc, char *argv[]);
 static void cmd_handle_noise(u8 argc, char *argv[]);
+static void cmd_handle_ping(u8 argc, char *argv[]);
 static void cmd_handle_play(u8 argc, char *argv[]);
 static void cmd_handle_recinfo(u8 argc, char *argv[]);
 static void cmd_handle_reclist(u8 argc, char *argv[]);
@@ -104,28 +109,30 @@ static void cmd_handle_wavegen(u8 argc, char *argv[]);
 
 /* NULL-terminated table of supported CLI commands. */
 static const cmd_entry_t cmd_table[] = {
-    {"anninfo",    cmd_handle_anninfo,    0U, 0U},
-    {"cd",         cmd_handle_cd,         0U, 0U},
-    {"clearall",   cmd_handle_clearall,   0U, 0U},
-    {"clearnoise", cmd_handle_clearnoise, 0U, 0U},
-    {"clearsig",   cmd_handle_clearsig,   0U, 0U},
-    {"cls",        cmd_handle_cls,        0U, 1U},
-    {"ecgsim",     cmd_handle_ecgsim,     0U, 0U},
-    {"help",       cmd_handle_help,       0U, 0U},
-    {"ls",         cmd_handle_ls,         0U, 0U},
-    {"mount",      cmd_handle_mount,      0U, 0U},
-    {"noise",      cmd_handle_noise,      0U, 0U},
-    {"play",       cmd_handle_play,       0U, 0U},
-    {"recinfo",    cmd_handle_recinfo,    0U, 0U},
-    {"reclist",    cmd_handle_reclist,    0U, 0U},
-    {"recload",    cmd_handle_recload,    0U, 0U},
-    {"sparkles",   cmd_handle_sparkles,   1U, 1U},
-    {"status",     cmd_handle_status,     0U, 0U},
-    {"stop",       cmd_handle_stop,       0U, 0U},
-    {"unmount",    cmd_handle_unmount,    0U, 0U},
-    {"version",    cmd_handle_version,    0U, 0U},
-    {"wavegen",    cmd_handle_wavegen,    0U, 0U},
-    {NULL,         NULL,                  0U, 0U}
+    {"anninfo",      cmd_handle_anninfo,      0U, 0U},
+    {"cd",           cmd_handle_cd,           0U, 0U},
+    {"clearall",     cmd_handle_clearall,     0U, 0U},
+    {"clearhistory", cmd_handle_clearhistory, 0U, 1U},
+    {"clearnoise",   cmd_handle_clearnoise,   0U, 0U},
+    {"clearsig",     cmd_handle_clearsig,     0U, 0U},
+    {"cls",          cmd_handle_cls,          0U, 1U},
+    {"ecgsim",       cmd_handle_ecgsim,       0U, 0U},
+    {"help",         cmd_handle_help,         0U, 0U},
+    {"ls",           cmd_handle_ls,           0U, 0U},
+    {"mount",        cmd_handle_mount,        0U, 0U},
+    {"noise",        cmd_handle_noise,        0U, 0U},
+    {"ping",         cmd_handle_ping,         0U, 0U},
+    {"play",         cmd_handle_play,         0U, 0U},
+    {"recinfo",      cmd_handle_recinfo,      0U, 0U},
+    {"reclist",      cmd_handle_reclist,      0U, 0U},
+    {"recload",      cmd_handle_recload,      0U, 0U},
+    {"sparkles",     cmd_handle_sparkles,     1U, 1U},
+    {"status",       cmd_handle_status,       0U, 0U},
+    {"stop",         cmd_handle_stop,         0U, 0U},
+    {"unmount",      cmd_handle_unmount,      0U, 0U},
+    {"version",      cmd_handle_version,      0U, 0U},
+    {"wavegen",      cmd_handle_wavegen,      0U, 0U},
+    {NULL,           NULL,                    0U, 0U}
 };
 
 _Static_assert((sizeof(cmd_table) / sizeof(cmd_table[0])) <=
@@ -148,13 +155,14 @@ static FILINFO cmd_shared_fno;
 /* Explicit DIR stack for iterative directory traversal (zero recursion). */
 static DIR cmd_ls_dir_stack[CMD_LS_MAX_DEPTH];
 
-/* Static buffers for recinfo and anninfo to avoid large stack allocations. */
+/* Static buffers for recinfo, anninfo, and SD ping to save stack space. */
 static wfdb_rec_info_t    cmd_rec_info;
 static wfdb_rec_ann_t     cmd_rec_anns[WFDB_MAX_ANN_EXTS];
 static i32
     cmd_rec_samples[CMD_RECINFO_MAX_SAMPLES][WFDB_MAX_NSIG];
 static wfdb_ann_summary_t cmd_ann_sum;
 static wfdb_ann_item_t    cmd_ann_items[WFDB_MAX_PREVIEW_N];
+static u8                 cmd_ping_sec_buf[512];
 
 ////////////////////////////////////////////////////////////////////////////////
 // STATIC FUNCTIONS
@@ -2472,6 +2480,170 @@ static void cmd_handle_clearall(u8 argc, char *argv[]) {
 }
 
 /**
+ * @brief Scrubs stored command strings from the 512-page history cache while
+ *        advancing seq per scrubbed page to preserve EEPROM wear tracking.
+ * @param argc Token count.
+ * @param argv Token array.
+ */
+static void cmd_handle_clearhistory(u8 argc, char *argv[]) {
+    if (cmd_has_help_flag(argc, argv) != 0U) {
+        printf("Usage: clearhistory [-h]\r\n"
+               "  Scrubs stored commands from history while preserving "
+               "EEPROM wear count.\r\n"
+               "  -h  Display this help message.\r\n");
+        return;
+    }
+
+    if (argc > 1U) {
+        PRINT_ERR("clearhistory: unexpected argument [%s] "
+                  "(use 'clearhistory -h')", argv[1]);
+        return;
+    }
+
+    u16 scrubbed = cli_clear_history();
+    printf("Cleared command history (%u page%s scrubbed).\r\n",
+           (u16)scrubbed,
+           (scrubbed == 1U) ? "" : "s");
+}
+
+/**
+ * @brief Non-destructively probes the microSD card over SPI1 while idle.
+ * @param out_detail Buffer receiving a short status note (e.g. mount state).
+ * @param detail_sz  Capacity of out_detail in bytes.
+ * @return 1U if a microSD card responded over SPI1, 0U otherwise.
+ */
+static u8 cmd_ping_sd_card(char *out_detail, size_t detail_sz) {
+    if ((out_detail != NULL) && (detail_sz > 0U)) {
+        out_detail[0] = '\0';
+    }
+
+    sd_card_t *p_sd = sd_get_by_num(0U);
+    if (p_sd == NULL) {
+        return 0U;
+    }
+
+    if (p_sd->mounted) {
+        if (disk_read(0U, cmd_ping_sec_buf, 0U, 1U) == RES_OK) {
+            if (out_detail != NULL) {
+                (void)snprintf(out_detail, detail_sz, " (Mounted at 0:)");
+            }
+            return 1U;
+        }
+        return 0U;
+    }
+
+    if (!sd_init_driver()) {
+        return 0U;
+    }
+
+    p_sd->m_Status |= STA_NOINIT;
+    DSTATUS st = disk_initialize(0U);
+    p_sd->m_Status |= STA_NOINIT;
+
+    if ((st & (STA_NOINIT | STA_NODISK)) == 0U) {
+        if (out_detail != NULL) {
+            (void)snprintf(out_detail, detail_sz, " (Unmounted)");
+        }
+        return 1U;
+    }
+    return 0U;
+}
+
+/**
+ * @brief Pings selected external peripherals (-d, -c, -o, -i, -a) when idle.
+ *        Forbidden during active playback to prevent bus contention.
+ * @param argc Token count.
+ * @param argv Token array.
+ */
+static void cmd_handle_ping(u8 argc, char *argv[]) {
+    if ((argc == 1U) || (cmd_has_help_flag(argc, argv) != 0U)) {
+        printf("Usage: ping [-h] [-d] [-c] [-o] [-i] [-a]\r\n"
+               "  Probes external peripherals to verify bus presence "
+               "(flags combine).\r\n"
+               "  Forbidden while playback is active (run 'stop' first).\r\n"
+               "  -h  Display this help message.\r\n"
+               "  -d  Ping microSD card on SPI1 (GP12..15).\r\n"
+               "  -c  Ping CAT24C256 EEPROM cache on I2C1 (0x50).\r\n"
+               "  -o  Ping MCP4728T analog DAC output on I2C0 (0x60).\r\n"
+               "  -i  Ping RECEIVER Pico 2 interconnect on PIO (GP18..21).\r\n"
+               "  -a  Ping all peripherals (-dcoi).\r\n");
+        return;
+    }
+
+    u8 ping_disk  = 0U;
+    u8 ping_cache = 0U;
+    u8 ping_dac   = 0U;
+    u8 ping_inter = 0U;
+
+    for (u8 i = 1U; i < argc; i++) {
+        if ((argv[i][0] == '-') && (argv[i][1] != '\0')) {
+            for (u8 j = 1U; argv[i][j] != '\0'; j++) {
+                char opt = argv[i][j];
+                if ((opt == 'd') || (opt == 'D')) {
+                    ping_disk = 1U;
+                } else if ((opt == 'c') || (opt == 'C')) {
+                    ping_cache = 1U;
+                } else if ((opt == 'o') || (opt == 'O')) {
+                    ping_dac = 1U;
+                } else if ((opt == 'i') || (opt == 'I')) {
+                    ping_inter = 1U;
+                } else if ((opt == 'a') || (opt == 'A')) {
+                    ping_disk  = 1U;
+                    ping_cache = 1U;
+                    ping_dac   = 1U;
+                    ping_inter = 1U;
+                } else {
+                    PRINT_ERR("ping: unsupported option [-%c] "
+                              "(use 'ping -h')", opt);
+                    return;
+                }
+            }
+        } else {
+            PRINT_ERR("ping: unexpected argument [%s] (use 'ping -h')",
+                      argv[i]);
+            return;
+        }
+    }
+
+    if (patchbay_is_playing() != 0U) {
+        PRINT_ERR("ping: forbidden during active playback "
+                  "(run 'stop' first).");
+        return;
+    }
+
+    printf("Peripheral Bus Ping\r\n"
+           "--------------------------------------------------------"
+           "----------------\r\n");
+
+    if (ping_disk != 0U) {
+        char sd_note[24] = {0};
+        u8 ok = cmd_ping_sd_card(sd_note, sizeof(sd_note));
+        printf("MicroSD Card    (SPI1 GP12-15) : [%s]%s\r\n",
+               (ok != 0U) ? (TERM_REC "OK" TERM_RST)
+                          : (TERM_ERR "NO RESPONSE" TERM_RST),
+               sd_note);
+    }
+    if (ping_cache != 0U) {
+        u8 ok = cat24c256_ping();
+        printf("CAT24C256 Cache (I2C1 @ 0x50)  : [%s]\r\n",
+               (ok != 0U) ? (TERM_REC "OK" TERM_RST)
+                          : (TERM_ERR "NO RESPONSE" TERM_RST));
+    }
+    if (ping_dac != 0U) {
+        u8 ok = mcp4728t_ping();
+        printf("MCP4728T DAC    (I2C0 @ 0x60)  : [%s]\r\n",
+               (ok != 0U) ? (TERM_REC "OK" TERM_RST)
+                          : (TERM_ERR "NO RESPONSE" TERM_RST));
+    }
+    if (ping_inter != 0U) {
+        u8 ok = slave_spi_ping();
+        printf("RECEIVER Pico 2 (PIO  GP18-21) : [%s]\r\n",
+               (ok != 0U) ? (TERM_REC "OK" TERM_RST)
+                          : (TERM_ERR "NO RESPONSE" TERM_RST));
+    }
+}
+
+/**
  * @brief Prints Flash, SRAM, dual-core painted stack peaks, MSPLIM state,
  *        and SPSC stream FIFO telemetry (< 80 cols, 7-bit ASCII).
  */
@@ -2882,6 +3054,7 @@ static void cmd_handle_play(u8 argc, char *argv[]) {
     if (patchbay_play() != 0U) {
         printf("Playback started at %.2f Hz (use 'stop' to halt).\r\n",
                (double)patchbay_get_fs_out());
+        patchbay_warn_nyquist();
     }
 }
 
@@ -3296,6 +3469,35 @@ const char *cmd_get_cwd(void) {
     }
 
     return cmd_cwd;
+}
+
+/**
+ * @brief Services asynchronous background fault notifications (such as a
+ *        mid-playback microSD read failure), printing diagnostics and
+ *        restoring the live CLI prompt and input buffer.
+ */
+void cmd_service_async_events(void) {
+    if (patchbay_consume_sd_fault() == 0U) {
+        return;
+    }
+
+    sd_card_t *p_sd = sd_get_by_num(0U);
+    if ((p_sd != NULL) && p_sd->mounted) {
+        (void)f_unmount(p_sd->pcName);
+        p_sd->mounted = false;
+        p_sd->m_Status |= STA_NOINIT;
+    }
+    cmd_set_cwd(NULL);
+    wfdb_clear_ann_cache(&cmd_ann_cache);
+    cli_set_prompt_prefix("");
+
+    if (stdio_usb_connected()) {
+        printf("%s", TERM_CLRL);
+        PRINT_ERR("MicroSD card read error [0:]. Playback halted.");
+        PRINT_ERR("If you ejected the card, please use 'unmount' before "
+                  "ejecting the microSD card in the future!");
+        cli_redraw_prompt_and_buf();
+    }
 }
 
 /**

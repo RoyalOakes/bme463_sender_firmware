@@ -84,6 +84,19 @@ void cli_set_prompt_prefix(const char *prefix);
 void cli_print_prompt(void);
 
 /**
+ * @brief Clears the active terminal line and reprints the current prompt,
+ *        current live cli_buf contents, and exact cursor position.
+ */
+void cli_redraw_prompt_and_buf(void);
+
+/**
+ * @brief Scrubs all occupied command strings in the 512-page history cache
+ *        while incrementing seq per scrubbed page to preserve wear tracking.
+ * @return Number of occupied history pages scrubbed.
+ */
+u16 cli_clear_history(void);
+
+/**
  * @brief Non-blocking poll for incoming CLI characters over USB serial.
  * @param out_cmd  Destination buffer copied when Enter is pressed.
  * @param out_size Size of out_cmd in bytes (must be >= CLI_BUF_SIZE).
